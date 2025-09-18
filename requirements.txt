@@ -1,0 +1,30 @@
+# Web framework
+streamlit~=1.49.0
+
+# AI/ML frameworks
+openai~=1.101.0
+langchain~=0.3.27
+langchain-core~=0.3.74
+langchain-openai~=0.3.31
+langchain-text-splitters~=0.3.9
+langgraph~=0.6.6
+langgraph-checkpoint~=2.1.1
+langfuse~=3.3.0
+
+# Document processing
+docling~=2.51.0
+docling-core~=2.47.0
+docling-parse~=4.4.0
+pypdfium2~=4.30.0
+
+# Image processing
+Pillow~=11.3.0
+
+# Utilities
+python-dotenv~=1.1.1
+PyYAML~=6.0.2
+requests~=2.32.4
+tqdm~=4.67.1
+
+# Development dependencies
+watchdog~=6.0.0

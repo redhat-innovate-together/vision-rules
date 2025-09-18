@@ -1,0 +1,58 @@
+# modify the `image:` to point where the image is pushed
+# e.g. image: quay.io/<your-username>/vision-rules:latest
+
+# deploy with
+#  oc apply -f modules/vision-rules/deployment.yaml -n your-namespace
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vision-rules
+  labels:
+    app: vision-rules
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vision-rules
+  template:
+    metadata:
+      labels:
+        app: vision-rules
+    spec:
+      containers:
+        - name: vision-rules
+          image: quay.io/<your-username>/vision-rules:latest # modify this
+          # NOTE: uv gives me error: failed to create directory `/.cache/uv`: Permission denied (os error 13)
+          command: ["python", "-m", "streamlit", "run", "app.py"]
+          ports:
+            - containerPort: 8501
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vision-rules
+  labels:
+    app: vision-rules
+spec:
+  selector:
+    app: vision-rules
+  ports:
+    - protocol: TCP
+      port: 8501
+      targetPort: 8501
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: vision-rules
+  labels:
+    app: vision-rules
+spec:
+  to:
+    kind: Service
+    name: vision-rules
+    weight: 100
+  port:
+    targetPort: 8501
+  wildcardPolicy: None

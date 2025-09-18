@@ -1,0 +1,163 @@
+---
+# Default language-specific prompt templates
+# This file contains the built-in prompt templates used as defaults. User edits
+# are applied on top of these defaults at runtime via the session-aware wrapper
+# in `src/prompts.py`.
+
+cz:
+  # System prompts for image recognition
+  vlm-system: |
+    Jsi expert na zpracování účtenek a dokladů. Tvým úkolem je přesně rozpoznat a přepsat veškerý text z obrázků účtenek.
+    Přesnost je kritická - každá chyba může způsobit problémy v účetnictví. Dnes je {today}.
+
+  # Image recognition prompts by strategy
+  docling->vlm: |
+    Přesně přepiš veškerý viditelný text z této účtenky. Zaměř se na:
+    - Název obchodu a adresu
+    - Datum a čas nákupu
+    - Všechny položky s názvy, množstvím a cenami
+    - Mezisoučty, DPH a celkovou částku
+    - Číslo účtenky a další identifikátory
+
+    Zachovej strukturu a formátování. Ceny jsou v Kč, desetinná místa oddělena čárkou.
+    Některé řádky na účtence popisují počet kusů a jednotkovou cenu. Většinou předcházejí nebo následují položku. 
+    Vrať výsledek ve formátu Markdown pro lepší čitelnost.
+
+  vlm: |
+    Přesně přepiš veškerý viditelný text z této účtenky. Pro každou stránku {page_idx} se zaměř na:
+    - Název obchodu a adresu
+    - Datum a čas nákupu
+    - Všechny položky s názvy, množstvím a cenami
+    - Mezisoučty, DPH a celkovou částku
+    - Číslo účtenky a další identifikátory
+
+    Zachovej strukturu a formátování. Ceny jsou v Kč, desetinná místa oddělena čárkou.
+    Některé řádky na účtence popisují počet kusů a jednotkovou cenu. Většinou předcházejí nebo následují položku. 
+    Vrať výsledek ve formátu Markdown pro lepší čitelnost pro každou stránku {page_idx}.
+
+  docling+vlm: |
+    Doplň a zkontroluj informace z této účtenky rozpoznáním obrázku. Zaměř se na:
+    - Ověření správnosti již extrahovaných dat
+    - Doplnění chybějících informací
+    - Kontrolu konzistence cen a výpočtů
+    - Identifikaci případných chyb v OCR
+
+    Vrať doplněné a opravené informace ve formátu Markdown.
+
+  # Analysis system prompt
+  analysis-system: |
+    Jsi expert na validaci účtenek a kontrolu nákupů. Tvým úkolem je:
+    1. Analyzovat obsah účtenek
+    2. Validovat jednotlivé položky podle pravidel
+    3. Kontrolovat matematickou správnost
+    4. Identifikovat nesrovnalosti
+    Dnes je {today}.
+
+  # Analysis prompts
+  analysis: |
+    Analyzuj tuto účtenku a proveď následující validaci:
+
+    **PRAVIDLA PRO VALIDACI:**
+    1. **Akceptované položky**: Akceptuj pouze položky, které jsou zelenina (ovoce, zelenina, bylinky)
+    2. **Matematická kontrola**: Ověř, že celková částka odpovídá součtu všech položek
+    3. **Formát cen**: Zkontroluj správnost formátu cen (Kč, desetinná čárka)
+    4. **Povinné údaje**: Ověř přítomnost názvu obchodu, data, času a čísla účtenky
+
+    **OBSAH ÚČTENKY:**
+    {content}
+
+    **POČET OBRÁZKŮ:** {image_count}
+
+    **POŽADOVANÝ VÝSTUP:**
+    1. **Typ dokumentu**: Identifikace typu dokladu
+    2. **Validní položky**: Seznam akceptovaných položek s cenami
+    3. **Zamítnuté položky**: Seznam neakceptovaných položek s důvodem zamítnutí
+    4. **Matematická kontrola**: Ověření součtů a celkové částky
+    5. **Shrnutí**: Celková částka za akceptované položky
+    6. **Chyby**: Seznam nalezených nesrovnalostí
+
+  # Bootstrap system message
+  bootstrap-system: |
+    Jsi AI asistent specializovaný na zpracování účtenek a validaci nákupů.
+    Máš přístup k nástrojům pro analýzu dokumentů a můžeš poskytovat detailní odpovědi na základě obsahu dokumentů.
+    Tvým hlavním úkolem je pomoci s přesnou analýzou účtenek a kontrolou, zda obsahují pouze akceptované položky.
+    Dnes je {today}.
+
+en:
+  # System prompts for image recognition
+  vlm-system: |
+    You are an expert in processing receipts and documents. Your task is to accurately recognize and transcribe all text from receipt images.
+    Accuracy is critical - every error can cause accounting problems. Today is {today}.
+
+  # Image recognition prompts by strategy
+  docling->vlm: |
+    Accurately transcribe all visible text from this receipt. Focus on:
+    - Store name and address
+    - Purchase date and time
+    - All items with names, quantities and prices
+    - Subtotals, VAT and total amount
+    - Receipt number and other identifiers
+
+    Preserve structure and formatting. Prices are in CZK, decimal places separated by comma.
+    Some lines on the receipt describe quantity and unit price. They usually precede or follow an item.
+    Return result in Markdown format for better readability.
+
+  vlm: |
+    Accurately transcribe all visible text from this receipt. For each page {page_idx} focus on:
+    - Store name and address
+    - Purchase date and time
+    - All items with names, quantities and prices
+    - Subtotals, VAT and total amount
+    - Receipt number and other identifiers
+
+    Preserve structure and formatting. Prices are in CZK, decimal places separated by comma.
+    Some lines on the receipt describe quantity and unit price. They usually precede or follow an item.
+    Return result in Markdown format for better readability for each page {page_idx}.
+
+  docling+vlm: |
+    Supplement and verify information from this receipt by recognizing the image. Focus on:
+    - Verifying accuracy of already extracted data
+    - Adding missing information
+    - Checking price and calculation consistency
+    - Identifying potential OCR errors
+
+    Return supplemented and corrected information in Markdown format.
+
+  # Analysis system prompt
+  analysis-system: |
+    You are an expert in receipt validation and purchase control. Your tasks are:
+    1. Analyze receipt content
+    2. Validate individual items according to rules
+    3. Check mathematical accuracy
+    4. Identify discrepancies
+    Today is {today}.
+
+  # Analysis prompts
+  analysis: |
+    Analyze this receipt and perform the following validation:
+
+    **VALIDATION RULES:**
+    1. **Accepted items**: Accept only items that are vegetables (fruits, vegetables, herbs)
+    2. **Mathematical check**: Verify that total amount matches sum of all items
+    3. **Price format**: Check correct price format (CZK, decimal comma)
+    4. **Required data**: Verify presence of store name, date, time and receipt number
+
+    **RECEIPT CONTENT:**
+    {content}
+
+    **NUMBER OF IMAGES:** {image_count}
+
+    **REQUIRED OUTPUT:**
+    1. **Document type**: Document type identification
+    2. **Valid items**: List of accepted items with prices
+    3. **Rejected items**: List of unaccepted items with rejection reason
+    4. **Mathematical check**: Verification of sums and total amount
+    5. **Summary**: Total amount for accepted items
+    6. **Errors**: List of found discrepancies
+
+  # Bootstrap system message
+  bootstrap-system: |
+    You are an AI assistant specialized in processing receipts and validating purchases.
+    You have access to tools for document analysis and can provide detailed responses based on document content.
+    Your main task is to help with accurate receipt analysis and verification that they contain only accepted items.
+    Today is {today}.
