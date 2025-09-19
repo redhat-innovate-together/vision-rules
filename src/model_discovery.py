@@ -4,11 +4,12 @@ Model Discovery Tool
 Checks various OpenAI-compatible endpoints for available models and outputs in YAML format.
 """
 
-from collections import defaultdict
 import os
 import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import defaultdict
+from dataclasses import asdict, dataclass, field
 import requests
 import yaml
 from urllib.parse import urlparse
@@ -44,6 +45,75 @@ EXCLUDE_MODELS = [
     "learnlm",
     "imagen",
 ]
+
+
+@dataclass(slots=True)
+class DiscoveredModel:
+    """A single discovered model entry.
+
+    Attributes:
+        host: Hostname with optional port where the model is served.
+        model_id: Identifier of the model as reported by the endpoint.
+        provider: Logical provider label (e.g., "openai", "gemini", "ollama").
+        endpoint: Base endpoint URL that returned the model.
+    """
+
+    host: str
+    model_id: str
+    provider: str
+    endpoint: str
+    openai_api_base_url: str
+
+
+@dataclass(slots=True)
+class DiscoveryResult:
+    """Container for discovered models with query helpers."""
+
+    models: list[DiscoveredModel] = field(default_factory=list)
+
+    def by_provider(self, provider: str) -> list[DiscoveredModel]:
+        """Return models belonging to a given provider."""
+        provider_l = provider.lower()
+        return [m for m in self.models if m.provider.lower() == provider_l]
+
+    def by_host(self, host: str) -> list[DiscoveredModel]:
+        """Return models served from a given host (host[:port])."""
+        host_l = host.lower()
+        return [m for m in self.models if m.host.lower() == host_l]
+
+    def by_provider_and_host(self, provider: str, host: str) -> list[DiscoveredModel]:
+        """Return models belonging to a given provider and host."""
+        provider_l = provider.lower()
+        host_l = host.lower()
+        return [
+            m
+            for m in self.models
+            if m.provider.lower() == provider_l and m.host.lower() == host_l
+        ]
+
+    def find_model(
+        self, provider: str, host: str, model_id: str
+    ) -> Optional[DiscoveredModel]:
+        """Return a model by provider, host and model_id."""
+        provider_l = provider.lower()
+        host_l = host.lower()
+        for m in self.models:
+            if (
+                m.provider.lower() == provider_l
+                and m.host.lower() == host_l
+                and m.model_id == model_id
+            ):
+                return m
+        return None
+
+    def providers(self) -> list[str]:
+        """Return unique providers, sorted alphabetically."""
+        return sorted({m.provider for m in self.models})
+
+    def provider_hosts(self, provider: str) -> list[str]:
+        """Return unique hosts for a given provider, sorted alphabetically."""
+        hosts = {m.host for m in self.by_provider(provider)}
+        return sorted(hosts)
 
 
 def guess_provider(url: str, port: Optional[int]) -> str:
@@ -189,29 +259,7 @@ def check_models_endpoint(base_url: str) -> Optional[list[dict]]:
 
 def discover_models(
     verbose: bool = True, enable_local_scan: Optional[bool] = None
-) -> dict[str, list[dict]]:
-    """
-    Discover available models from various endpoints.
-
-    Args:
-        verbose: Whether to print discovery progress (default: True)
-        enable_local_scan: Whether to enable local network scanning. If None, uses LOCAL_MODEL_SCAN environment variable
-
-    Returns:
-        Dictionary of dictionaries organized by provider with keys sorted alphabetically.
-        Structure: {
-            "provider_name": [
-                {
-                    "host": "hostname:port",
-                    "model_id": "model identifier",
-                    "provider": "provider name",
-                    "endpoint": "full endpoint URL"
-                },
-                ...
-            ],
-            ...
-        }
-    """
+) -> DiscoveryResult:
 
     if enable_local_scan:
         if verbose:
@@ -262,47 +310,20 @@ def discover_models(
             for model in models:
                 model_id = model.get("id", model.get("model", "unknown"))
 
-                result = {
-                    "host": f"{host}:{port}" if port else host,
-                    "model_id": model_id,
-                    "provider": provider,
-                    "endpoint": endpoint,
-                }
-                results.append(result)
+                results.append(
+                    DiscoveredModel(
+                        host=f"{host}:{port}" if port else host,
+                        model_id=model_id,
+                        provider=provider,
+                        endpoint=endpoint,
+                        openai_api_base_url=openai_api_base_url(provider, endpoint),
+                    )
+                )
         elif verbose:
             print(f"# No models found at {endpoint}")
 
-    # Group by provider and sort
-    by_provider = {}
-    for result in results:
-        provider = result["provider"]
-        if provider not in by_provider:
-            by_provider[provider] = []
-        by_provider[provider].append(result)
-
-    # Return sorted by provider name
-    return dict(sorted(by_provider.items()))
-
-
-def models_by_host(
-    models: list[dict], provider: str, exclude: list[str] = EXCLUDE_MODELS
-) -> list[dict]:
-
-    filtered_models = [
-        m
-        for m in models[provider]
-        if not any(term in m["model_id"].lower() for term in exclude)
-    ]
-
-    # Group models by host
-    models_by_host = defaultdict(list)
-    for model in filtered_models:
-        models_by_host[model["host"]].append(model)
-
-    # Convert back to regular dict
-    models_by_host = dict(models_by_host)
-
-    return models_by_host
+    # Keep flat list; grouping provided by helper methods
+    return DiscoveryResult(models=results)
 
 
 def guess_api_key(provider: str, host: str) -> str:
@@ -322,7 +343,7 @@ def guess_api_key(provider: str, host: str) -> str:
     return value
 
 
-def get_base_url(provider: str, endpoint: str) -> str:
+def openai_api_base_url(provider: str, endpoint: str) -> str:
     """Get formatted base URL for provider."""
     if provider == "openai":
         return f"{endpoint}/v1"
@@ -332,18 +353,22 @@ def get_base_url(provider: str, endpoint: str) -> str:
         return f"{endpoint}/v1"
 
 
-def print_models_yaml(results: dict[str, list[dict]]):
+def print_models_yaml(results: DiscoveryResult):
     """Print models in YAML format using PyYAML."""
     print()
     print("# Available Models:")
-
-    # Create the final structure and print with PyYAML
-    output = {"models": results}
-    yaml_str = yaml.dump(output, default_flow_style=False, sort_keys=False)
-    print(yaml_str.strip())
-
-    if not results:
+    if not results.models:
         print(" # No models discovered")
+        return
+
+    # Group models by provider
+    output: dict[str, list[dict]] = {}
+    for provider in results.providers():
+        models = results.by_provider(provider)
+        output[provider] = [asdict(model) for model in models]
+
+    yaml_str = yaml.dump({"models": output}, default_flow_style=False, sort_keys=False)
+    print(yaml_str.strip())
 
 
 def main():

@@ -1,58 +1,15 @@
 import asyncio
 from typing import Optional
+from attr import has
 from langchain_openai import ChatOpenAI
 from langfuse.langchain import CallbackHandler
 import streamlit as st
 from langchain_core.messages import HumanMessage, AIMessage
 
-from src import DEFAULT_MAX_TOKENS
 from src.graph import invoke_graph
 from src.st_cb import StreamlitCallbackHandler, MetricsCallback
-
-
-def configure_model(
-    provider: str,
-    model_info: dict,
-    temperature: float,
-    api_key: str,
-    max_tokens: int = DEFAULT_MAX_TOKENS,
-):
-    """Create model configuration based on provider and model info."""
-    base_url = model_info["endpoint"]
-    model_name = model_info["model_id"]
-
-    # Provider-specific configurations
-    if provider == "openai":
-        return ChatOpenAI(
-            base_url=f"{base_url}/v1",
-            api_key=api_key,
-            model_name=model_name,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            streaming=True,
-            stream_usage=True,
-        )
-    elif provider == "gemini":
-        return ChatOpenAI(
-            base_url=f"{base_url}/v1beta/openai",
-            api_key=api_key,
-            model_name=model_name,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            streaming=True,
-            stream_usage=True,
-        )
-    else:
-        # Local providers (ollama, mlx, etc.) typically don't need API keys
-        return ChatOpenAI(
-            base_url=f"{base_url}/v1",
-            api_key="not-needed",
-            model_name=model_name,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            streaming=True,
-            stream_usage=True,
-        )
+from src.config import ModelParams, get_config, has_configured_models
+from src.model_discovery import DiscoveredModel
 
 
 def display_message(msg):
@@ -97,7 +54,6 @@ def display_analysis_results(
     text = result.get("text", "")
     analysis = result.get("analysis", "")
     images = result.get("images", [])
-    strategy = result.get("strategy", "unknown")
     analysis_complete = result.get("analysis_complete", False)
 
     # Display results in tabs
@@ -119,7 +75,7 @@ def display_analysis_results(
             st.warning("Analysis not completed or unavailable")
 
     with tab2:
-        st.subheader(f"Extracted Text (Strategy: {strategy})")
+        st.subheader(f"Extracted Text")
         if text:
             st.markdown(text)
 
@@ -170,43 +126,29 @@ st.markdown(
     "Process your invoices and receipts with LLMs according to the rules defined in natural language."
 )
 
-# Show selected model info
-if (
-    st.session_state["selected_provider"]
-    and st.session_state["selected_model"]
-    and st.session_state["selected_host"]
-):
+# Show selected model info (VLM only)
+cfg = get_config()
+
+
+if has_configured_models():
     st.info(
-        f"🤖 Using: **{st.session_state['selected_model']['model_id']}** from **{st.session_state['selected_provider']}** ({st.session_state['selected_model']['host']})"
+        f"""
+        🤖 VLM: Using **{cfg.vlm.model_id}** from **{cfg.vlm.provider}** (at {cfg.vlm.host})
+        🤖 Reasoning: Using **{cfg.reason.model_id}** from **{cfg.reason.provider}** (at {cfg.reason.host})
+        """
     )
 
     # Show selected language and whether overrides exist
-    selected_lang = st.session_state.get("selected_language", "cz")
-    overrides = st.session_state.get("custom_prompts", {}).get(selected_lang, {})
+    selected_lang = cfg.selected_language
+    overrides = cfg.custom_prompts.get(selected_lang, {})
     st.caption(
         f"Language: {('Czech' if selected_lang == 'cz' else 'English')} · Custom prompts: {'yes' if overrides else 'no'}"
-    )
-
-    model = configure_model(
-        st.session_state["selected_provider"],
-        st.session_state["selected_model"],
-        st.session_state["temperature"],
-        st.session_state["api_key"],
-        st.session_state["max_tokens"],
     )
 
     # Upload file
     uploaded_file = st.file_uploader("Upload a PDF or PNG file", type=["pdf", "png"])
     if uploaded_file:
         st.info(f"Uploaded: {uploaded_file.name} ({uploaded_file.size} bytes)")
-
-    # Strategy selection
-    strategy = st.selectbox(
-        "Select processing strategy:",
-        ["docling->ocr", "vlm", "docling+vlm"],
-        index=0,
-        help="Choose how to process the document",
-    )
 
     # Process button
     if st.button("Process file", type="primary") and uploaded_file is not None:
@@ -225,10 +167,8 @@ if (
                     result = asyncio.run(
                         invoke_graph(
                             uploaded_file,
-                            strategy,
-                            model,
+                            cfg,
                             [st_callback, metrics_callback, langfuse_handler],
-                            language=st.session_state.get("selected_language", "cz"),
                         )
                     )
 
@@ -264,9 +204,10 @@ if (
 
             except Exception as e:
                 error_msg = f"Error: {str(e)}"
-                st.error(error_msg)
+                show_error(error_msg, e)
                 st_callback.stop_spinner("Failed", state="error")
                 st.session_state["messages"].append(AIMessage(content=error_msg))
+
 
 else:
     st.info(

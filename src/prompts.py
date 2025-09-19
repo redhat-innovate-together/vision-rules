@@ -11,6 +11,8 @@ from typing import Any, Dict
 import streamlit as st
 import yaml
 
+from src.config import AppConfig
+
 
 def _load_default_prompts() -> Dict[str, Dict[str, str]]:
     current_dir = Path(__file__).parent
@@ -45,23 +47,14 @@ def _merge_prompts(
     return merged
 
 
-def get_prompt(prompt_type: str, language: str = "cz", **kwargs: Any) -> str:
-    """Return a formatted prompt using session-edited templates if available.
+def get_prompt(
+    app_config: AppConfig, prompt_type: str, language: str = "cz", **kwargs: Any
+) -> str:
 
-    Args:
-        prompt_type: Template key (e.g. 'vlm', 'analysis', 'bootstrap-system').
-        language: Language code ('cz' or 'en').
-        **kwargs: Values to format into the template (must preserve {variables}).
-
-    Raises:
-        KeyError: If language or prompt_type is unknown.
-    """
     if prompt_type == "docling->ocr":
         return ""
 
-    custom_prompts: Dict[str, Dict[str, str]] | None = st.session_state.get(
-        "custom_prompts"
-    )
+    custom_prompts: Dict[str, Dict[str, str]] | None = app_config.custom_prompts
     prompts_by_lang = _merge_prompts(DEFAULT_PROMPTS, custom_prompts)
 
     if language not in prompts_by_lang:

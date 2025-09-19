@@ -2,12 +2,13 @@
 
 import logging
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 import streamlit as st
 
-from src.model_discovery import discover_models
+from src.model_discovery import DiscoveryResult, discover_models
 from dotenv import load_dotenv
+from src.config import get_config, ensure_messages_list
 
 
 def load_environment_variables() -> None:
@@ -18,31 +19,13 @@ def load_environment_variables() -> None:
 
 
 def init_session_state() -> None:
-    """Initialize session state variables."""
-    if "messages" not in st.session_state:
-        st.session_state["messages"] = []
-    if "available_models" not in st.session_state:
-        st.session_state["available_models"] = {}
-    if "selected_provider" not in st.session_state:
-        st.session_state["selected_provider"] = None
-    if "selected_model" not in st.session_state:
-        st.session_state["selected_model"] = None
-    if "selected_host" not in st.session_state:
-        st.session_state["selected_host"] = None
-    if "debug_mode" not in st.session_state:
-        st.session_state["debug_mode"] = False
-    if "api_key" not in st.session_state:
-        st.session_state["api_key"] = "N/A"
-    if "max_tokens" not in st.session_state:
-        st.session_state["max_tokens"] = 8192
-    if "selected_language" not in st.session_state:
-        st.session_state["selected_language"] = "cz"
-    if "custom_prompts" not in st.session_state:
-        st.session_state["custom_prompts"] = {}
+    """Initialize config-backed session state."""
+    get_config()  # ensure created
+    ensure_messages_list()
 
 
-@st.cache_data(show_spinner=False)
-def get_available_models(enable_local_scan: Optional[bool] = None) -> dict[str, Any]:
+@st.cache_resource(show_spinner=False)
+def get_available_models(enable_local_scan: Optional[bool] = None) -> DiscoveryResult:
     return discover_models(verbose=False, enable_local_scan=enable_local_scan)
 
 
