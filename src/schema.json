@@ -1,0 +1,315 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://example.com/schemas/uctenka.v1.json",
+    "title": "Strukturovaná účtenka",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "document_type": {
+            "type": "string",
+            "const": "receipt",
+            "description": "Typ dokumentu"
+        },
+        "store": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "name"
+            ],
+            "description": "Údaje o prodejci",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Název obchodu"
+                },
+                "address": {
+                    "type": "string",
+                    "description": "Adresa prodejny"
+                },
+                "vat_id": {
+                    "type": "string",
+                    "description": "DIČ (pokud je uvedeno)"
+                },
+                "company_id": {
+                    "type": "string",
+                    "description": "IČO (pokud je uvedeno)"
+                }
+            }
+        },
+        "receipt": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Identifikátory účtenky",
+            "properties": {
+                "number": {
+                    "type": "string",
+                    "description": "Číslo účtenky / identifikátor"
+                },
+                "register_id": {
+                    "type": "string",
+                    "description": "Identifikátor pokladny"
+                },
+                "cashier_id": {
+                    "type": "string",
+                    "description": "Identifikátor pokladníka"
+                }
+            }
+        },
+        "purchase": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Datum/čas nákupu",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "description": "Datum nákupu ve formátu YYYY-MM-DD",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "time": {
+                    "type": "string",
+                    "description": "Čas nákupu ve formátu HH:MM nebo HH:MM:SS",
+                    "pattern": "^\\d{2}:\\d{2}(:\\d{2})?$"
+                },
+                "datetime": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "ISO 8601 datum a čas (preferováno, pokud je dostupné)"
+                },
+                "timezone": {
+                    "type": "string",
+                    "description": "Časové pásmo (např. Europe/Prague)"
+                }
+            }
+        },
+        "currency": {
+            "type": "string",
+            "description": "Kód měny ISO 4217 (např. CZK)",
+            "pattern": "^[A-Z]{3}$",
+            "default": "CZK"
+        },
+        "items": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Položky nákupu",
+            "items": {
+                "$ref": "#/$defs/LineItem"
+            }
+        },
+        "taxes": {
+            "type": "array",
+            "description": "Souhrn DPH dle sazeb",
+            "items": {
+                "$ref": "#/$defs/TaxSummary"
+            }
+        },
+        "totals": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Součty na účtence",
+            "properties": {
+                "subtotal": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Mezisoučet bez DPH"
+                },
+                "discount_total": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Celkem slevy"
+                },
+                "tax_total": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Celkem DPH"
+                },
+                "rounding": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Zaokrouhlení"
+                },
+                "grand_total": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Celková částka k úhradě"
+                }
+            },
+            "required": [
+                "grand_total"
+            ]
+        },
+        "payments": {
+            "type": "array",
+            "description": "Použité platby",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "method": {
+                        "type": "string",
+                        "enum": [
+                            "cash",
+                            "card",
+                            "voucher",
+                            "other"
+                        ],
+                        "description": "Platební metoda"
+                    },
+                    "amount": {
+                        "$ref": "#/$defs/Money",
+                        "description": "Výše platby"
+                    },
+                    "details": {
+                        "type": "string",
+                        "description": "Detaily platby (např. poslední 4 čísla karty)"
+                    }
+                },
+                "required": [
+                    "method",
+                    "amount"
+                ]
+            }
+        },
+        "notes": {
+            "type": "string",
+            "description": "Poznámky"
+        },
+        "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Metadata extrakce",
+            "properties": {
+                "page_index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Index stránky (0..)"
+                },
+                "ocr_confidence": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Důvěra OCR (0–1)"
+                }
+            }
+        }
+    },
+    "required": [
+        "store",
+        "items",
+        "totals"
+    ],
+    "$defs": {
+        "Money": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Částka jako číslo (desetinná tečka)"
+        },
+        "Percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Procenta v intervalu 0–100"
+        },
+        "LineItem": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Řádková položka",
+            "required": [
+                "description"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Název položky"
+                },
+                "quantity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Množství"
+                },
+                "unit": {
+                    "type": "string",
+                    "enum": [
+                        "pcs",
+                        "kg",
+                        "g",
+                        "l",
+                        "ml",
+                        "pack",
+                        "other"
+                    ],
+                    "default": "pcs",
+                    "description": "Měrná jednotka"
+                },
+                "unit_price": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Jednotková cena"
+                },
+                "total_price": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Celková cena položky"
+                },
+                "vat_rate_percent": {
+                    "$ref": "#/$defs/Percentage",
+                    "description": "Sazba DPH v %"
+                },
+                "vat_code": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]$",
+                    "description": "Skupina DPH vytištěná na účtence (např. A/B/C)"
+                },
+                "vat_amount": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Výše DPH v měně účtenky"
+                },
+                "discounts": {
+                    "type": "array",
+                    "description": "Slevy u položky",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "description": {
+                                "type": "string",
+                                "description": "Popis slevy"
+                            },
+                            "amount": {
+                                "$ref": "#/$defs/Money",
+                                "description": "Výše slevy"
+                            },
+                            "percent": {
+                                "$ref": "#/$defs/Percentage",
+                                "description": "Sleva v %"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "TaxSummary": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Souhrn DPH dle sazby",
+            "required": [
+                "rate_percent",
+                "base",
+                "amount"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]$",
+                    "description": "Skupina DPH (A/B/C), pokud je uvedena"
+                },
+                "rate_percent": {
+                    "$ref": "#/$defs/Percentage",
+                    "description": "Sazba DPH v %"
+                },
+                "base": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Základ daně"
+                },
+                "amount": {
+                    "$ref": "#/$defs/Money",
+                    "description": "Výše daně"
+                }
+            }
+        }
+    }
+}

@@ -9,24 +9,27 @@ according to the rules defined in natural language.
 modules/vision-rules/
 ├── app.py                      # Main application entry point
 ├── requirements.txt            # Python dependencies
-├── Dockerfile                  # Container configuration
-├── setup_ssl.sh              # SSL setup script for MaaS
-├── README.md                  # This file
-├── modelcar-setup/            # Model container setup
-│   ├── Containerfile          # Model container build file
-│   ├── download_model.py      # Model download utility
-│   └── README.md              # Setup instructions
-└── src/                       # Source code modules
-    ├── __init__.py            # Package initialization and constants
-    ├── conversion_service.py  # Document conversion service
-    ├── graph.py               # LangGraph document processing workflow
-    ├── input_processor.py     # Input processing utilities
-    ├── model_discovery.py     # AI model discovery and configuration
-    ├── prompts.py             # Language-specific prompts
-    ├── services.py            # Document processing services (Docling)
-    ├── st_cb.py               # Streamlit callback handlers
-    ├── ui_chat.py             # Main chat interface
-    └── ui_configuration.py    # Settings and configuration UI
+├── Containerfile               # Container configuration
+├── setup_ssl.sh                # SSL setup script for MaaS
+├── README.md                   # This file
+├── modelcar-setup/             # Model container setup
+│   ├── Containerfile           # Model container build file
+│   ├── Containerfile.local     # Model container build file for already downloaded models
+│   ├── download_model.py       # Model download utility
+│   └── README.md               # Setup instructions
+└── src/                        # Source code modules
+    ├── __init__.py             # Package initialization and constants
+    ├── graph.py                # LangGraph document processing workflow
+    ├── input_processor.py      # Input processing utilities (PDF pages merged to one image)
+    ├── model_discovery.py      # AI model discovery and configuration
+    ├── prompts.py              # Language-specific prompts
+    ├── prompts.yaml            # Default prompt templates
+    ├── output_processor.py     # Helpers for parsing model outputs
+    ├── db.py                   # Lightweight blob store for files
+    ├── config.py               # App configuration
+    ├── ui_chat.py              # Main chat interface
+    ├── ui_configuration.py     # Settings and configuration UI
+    └── ui_prompts.py           # Prompt editing UI
 ```
 
 ## Installation
@@ -37,17 +40,6 @@ modules/vision-rules/
    uv venv --python 3.12 --seed
    source .venv/bin/activate
    uv pip install -r requirements.txt
-   ```
-
-2. **Install system dependencies - macOS (optional for OCR):**
-
-   ```bash
-   brew install tesseract leptonica pkg-config
-   TESSDATA_PREFIX=/opt/homebrew/share/tessdata/
-   echo "Set TESSDATA_PREFIX=${TESSDATA_PREFIX}"
-   brew install tesseract-lang
-   pip uninstall tesserocr
-   pip install --no-binary :all: tesserocr
    ```
 
 ## Configuration
@@ -87,9 +79,8 @@ uv run streamlit run app.py
 
 1. **Configure Models**: Go to Settings page to select AI provider, host, and model
 2. **Upload Document**: In the Chat page, upload a PDF or PNG file
-3. **Choose Strategy**: Select processing strategy based on your document type
-4. **Process**: Click "Process file" to analyze the document
-5. **Chat**: Ask questions about the processed document in natural language
+3. **Process**: Click "Process file" to analyze the document
+4. **Chat**: Ask questions about the processed document in natural language
 
 The application will automatically discover available AI models from:
 
@@ -108,11 +99,8 @@ The application will automatically discover available AI models from:
 
 ### 📄 Document Processing
 
-- **Multiple Strategies**: Choose from different document processing approaches
-  - `docling->ocr`: Traditional OCR with Docling
-  - `vlm`: Pure vision model processing
-  - `docling+vlm`: Hybrid approach combining OCR and vision models
-- **File Support**: PDF and PNG/image files
+- **Single Strategy**: Vision-Language Model (VLM) recognition followed by LLM analysis
+- **File Support**: PDF and PNG/JPEG/HEIF/HEIC image files (PDF pages are merged into one image)
 - **LangGraph Workflow**: Structured processing pipeline with error handling and human review
 
 ### 💬 Chat Interface
@@ -129,26 +117,15 @@ The application will automatically discover available AI models from:
 - **Local Scan Toggle**: UI checkbox to enable/disable local model scanning
 - **SSL Support**: Custom CA certificates for enterprise deployments
 
-## Processing Strategies
-
-| Strategy         | Description                        | Best For                             |
-| ---------------- | ---------------------------------- | ------------------------------------ |
-| **docling->ocr** | Traditional OCR with Docling       | Text-heavy documents, forms          |
-| **vlm**          | Pure vision model processing       | Images, visual content analysis      |
-| **docling+vlm**  | Hybrid OCR + vision model approach | Complex documents with mixed content |
-
 ### How It Works
 
-1. **Upload Document**: Support for PDF and image files
-2. **Select Strategy**: Choose processing approach based on document type
-3. **LangGraph Processing**:
-   - Document extraction and conversion
-   - Vision model recognition (if applicable)
-   - AI-powered analysis and summarization
-   - Automatic quality checks
-   - Human review loop (if needed)
-4. **Interactive Chat**: Ask questions about the processed document
-5. **Results**: Get structured analysis with metrics and conversation history
+1. **Upload Document**: Support for PDF and image files (PDF pages are merged vertically)
+2. **LangGraph Processing**:
+   - VLM Recognition: a VLM reads text from the image of the receipt
+   - LLM Analysis: a separate LLM analyzes the recognized content and returns findings
+   - Human review loop (optional)
+3. **Interactive Chat**: Ask questions about the processed document
+4. **Results**: Get structured analysis with metrics and conversation history
 
 ## Architecture Overview
 
@@ -157,12 +134,11 @@ The application is built with a modular, event-driven architecture using LangGra
 ### Key Components
 
 - **`app.py`**: Main Streamlit application with navigation and session management
-- **`graph.py`**: LangGraph workflow definition for document processing pipeline
+- **`graph.py`**: LangGraph workflow: VLM recognition -> LLM analysis
 - **`model_discovery.py`**: Automatic discovery of AI models across multiple providers
-- **`services.py`**: Document conversion services (Docling integration)
 - **`ui_chat.py`**: Main chat interface with file upload and conversation
 - **`ui_configuration.py`**: Settings page for model selection and configuration
-- **`input_processor.py`**: Input handling and file processing utilities
+- **`input_processor.py`**: Input handling and file processing utilities (PDF page merge)
 - **`st_cb.py`**: Streamlit callback handlers for progress tracking
 - **`prompts.py`**: Language-specific prompts and templates
 
@@ -176,16 +152,6 @@ The application uses LangGraph to create a structured workflow:
 4. **Auto Check Node**: Quality validation
 5. **Human Review Node**: Optional human intervention
 6. **Apply Feedback Node**: Final processing and output
-
-## Development
-
-The application follows modern Python practices with:
-
-- **Type Hints**: Full type annotations using `typing` module
-- **Async Support**: Asynchronous processing with `asyncio`
-- **Modular Design**: Clean separation of concerns
-- **Error Handling**: Comprehensive exception handling
-- **Observability**: Optional Langfuse integration for tracing
 
 ## License
 

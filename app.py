@@ -3,12 +3,13 @@
 import logging
 from pathlib import Path
 from typing import Optional
+import uuid
 
 import streamlit as st
 
 from src.model_discovery import DiscoveryResult, discover_models
 from dotenv import load_dotenv
-from src.config import get_config, ensure_messages_list
+from src.config import get_config
 
 
 def load_environment_variables() -> None:
@@ -21,7 +22,10 @@ def load_environment_variables() -> None:
 def init_session_state() -> None:
     """Initialize config-backed session state."""
     get_config()  # ensure created
-    ensure_messages_list()
+    if "session_id" not in st.session_state:
+        st.session_state["session_id"] = f"chat-{uuid.uuid4()}"
+    if "messages" not in st.session_state:
+        st.session_state["messages"] = []
 
 
 @st.cache_resource(show_spinner=False)

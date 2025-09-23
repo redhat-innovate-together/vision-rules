@@ -240,20 +240,6 @@ else:
 
 st.divider()
 
-# Strategy selection
-strategy = st.selectbox(
-    "Select document processing strategy:",
-    ["vlm", "docling->ocr", "docling+vlm"],
-    index=0,
-    help=(
-        "Choose how you want to process the content:\n"
-        "- vlm: Use a vision model to process the content.\n"
-        "- docling->ocr: Use only an OCR model to process the content.\n"
-        "- docling+vlm: Use a OCR model to split content into logical elements and use vision model to process each element.\n"
-    ),
-)
-sync_config("strategy", strategy)
-
 debug_mode = st.checkbox(
     "Debug Mode",
     key="debug_mode",
@@ -263,6 +249,7 @@ debug_mode = st.checkbox(
 sync_config("debug_mode", debug_mode)
 
 if st.button("🔄 Refresh Available Models & Tools"):
+    st.cache_resource.clear()
     st.cache_data.clear()
     cfg.available_models = None
     st.rerun()

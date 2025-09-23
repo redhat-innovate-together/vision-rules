@@ -8,7 +8,6 @@ import os
 import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 import requests
 import yaml
@@ -23,7 +22,7 @@ MAAS_GEMINI_API_KEY = os.getenv("MAAS_GEMINI_API_KEY", "<unknown>")
 
 # Known external endpoints to check (localhost will be auto-discovered)
 KNOWN_AI_ENDPOINTS = [
-    "https://gemma-test.apps.brno-hack1-pool-b96ls.aws.rh-ods.com",
+    "https://model-inference-genai25-deployments.apps.brno-hack1-pool-b96ls.aws.rh-ods.com",
     "https://api.openai.com",
     "https://generativelanguage.googleapis.com",
     "https://gemini--apicast-production.apps.int.stc.ai.prod.us-east-1.aws.paas.redhat.com",
@@ -220,26 +219,13 @@ def discover_local_endpoints() -> list[str]:
 def check_models_endpoint(base_url: str) -> Optional[list[dict]]:
 
     provider = guess_provider(base_url, None)
-
-    """Check if /v1/models endpoint is available and return models."""
-    models_url = (
-        f"{base_url.rstrip('/')}/v1beta/openai/models"
-        if provider == "gemini"
-        else f"{base_url.rstrip('/')}/v1/models"
-    )
+    token = guess_api_key(provider, base_url)
+    url = openai_api_base_url(provider, base_url)
 
     try:
-        # Handle different authentication methods
-        if provider == "openai":
-            headers = {"Authorization": f"Bearer {OPENAI_API_KEY}"}
-        elif provider == "gemini":
-            headers = {
-                "Authorization": f"Bearer {GEMINI_API_KEY if 'googleapis.com' in base_url else MAAS_GEMINI_API_KEY}"
-            }
-        else:
-            headers = {}
+        headers = {"Authorization": f"Bearer {token}"}
 
-        response = requests.get(models_url, timeout=5, headers=headers)
+        response = requests.get(f"{url}/models", timeout=5, headers=headers)
         if response.status_code == 200:
             data = response.json()
             if "data" in data:
@@ -250,8 +236,8 @@ def check_models_endpoint(base_url: str) -> Optional[list[dict]]:
                 return [data]
     except Exception as e:
         # Only print errors for known endpoints, not discovered ones
-        if not any(x in base_url for x in ["192.168.", "10.", "172."]):
-            print(f"# Error checking {models_url}: {e}")
+        if not any(x in url for x in ["192.168.", "10.", "172."]):
+            print(f"# Error checking '{url}': '{e}'")
         return None
 
     return None

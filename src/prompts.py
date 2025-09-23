@@ -5,6 +5,7 @@ templates stored in `st.session_state['custom_prompts']`.
 """
 
 from datetime import datetime
+import json
 from pathlib import Path
 from typing import Any, Dict
 
@@ -12,6 +13,13 @@ import streamlit as st
 import yaml
 
 from src.config import AppConfig
+
+
+def _load_json_schema() -> Dict[str, Any]:
+    current_dir = Path(__file__).parent
+    json_path = current_dir / "schema.json"
+    with open(json_path, "r", encoding="utf-8") as file:
+        return json.load(file)
 
 
 def _load_default_prompts() -> Dict[str, Dict[str, str]]:
@@ -51,9 +59,6 @@ def get_prompt(
     app_config: AppConfig, prompt_type: str, language: str = "cz", **kwargs: Any
 ) -> str:
 
-    if prompt_type == "docling->ocr":
-        return ""
-
     custom_prompts: Dict[str, Dict[str, str]] | None = app_config.custom_prompts
     prompts_by_lang = _merge_prompts(DEFAULT_PROMPTS, custom_prompts)
 
@@ -68,6 +73,10 @@ def get_prompt(
             f"Prompt type '{prompt_type}' not found in {language} prompts. Available: {list(prompts.keys())}"
         )
 
-    params = {"today": datetime.now().strftime("%Y-%m-%d"), **kwargs}
+    params = {
+        "today": datetime.now().strftime("%Y-%m-%d"),
+        "json_schema": json.dumps(_load_json_schema()),
+        **kwargs,
+    }
     template = prompts[prompt_type]
     return template.format(**params)

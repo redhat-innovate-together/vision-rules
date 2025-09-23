@@ -40,7 +40,6 @@ class AppConfig:
     vlm: ModelSelection = field(default_factory=ModelSelection)
     reason: ModelSelection = field(default_factory=ModelSelection)
     exclude_models: list[str] = field(default_factory=lambda: list(EXCLUDE_MODELS))
-    strategy: Literal["docling->ocr", "docling->vlm", "docling+vlm", "vlm"] = "vlm"
 
     # UI and prompts
     selected_language: str = "cz"
@@ -58,12 +57,6 @@ def sync_config(field: str, value: Any) -> None:
     """Set any AppConfig attribute using a dotted path (glom.assign)."""
     cfg = get_config()
     assign(cfg, field, value)
-
-
-def ensure_messages_list() -> None:
-    """Ensure chat messages list is present for chat page."""
-    if "messages" not in st.session_state:
-        st.session_state["messages"] = []
 
 
 def has_configured_models() -> bool:
@@ -145,7 +138,6 @@ def app_config_from_dict(data: dict[str, Any]) -> AppConfig:
     cfg.selected_language = str(data.get("selected_language", cfg.selected_language))
     cfg.custom_prompts = dict(data.get("custom_prompts", {}))
     cfg.exclude_models = list(data.get("exclude_models", cfg.exclude_models))
-    cfg.strategy = str(data.get("strategy", cfg.strategy))
 
     cfg.vlm = model_selection_from_dict(data.get("vlm", {}))
     cfg.reason = model_selection_from_dict(data.get("reason", {}))

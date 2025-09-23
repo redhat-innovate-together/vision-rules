@@ -3,43 +3,33 @@ from typing import Dict
 import streamlit as st
 
 from src.prompts import DEFAULT_PROMPTS
+from src.config import get_config, sync_config
 
 
 st.title("Prompts & Language")
 
-
-def ensure_session_defaults() -> None:
-    if "selected_language" not in st.session_state:
-        st.session_state["selected_language"] = "cz"
-    if "custom_prompts" not in st.session_state:
-        st.session_state["custom_prompts"] = {}
-
-
-ensure_session_defaults()
-
 lang_names = {"cz": "Czech", "en": "English"}
 
+cfg = get_config()
 language = st.selectbox(
     "Select language:",
     options=list(lang_names.keys()),
-    index=[*lang_names].index(st.session_state.get("selected_language", "cz")),
+    index=[*lang_names].index(cfg.selected_language),
     format_func=lambda x: lang_names.get(x, x),
     help="This language is used across the app (chat and analysis).",
+    key="selected_language",
+    on_change=lambda: sync_config(
+        "selected_language", st.session_state["selected_language"]
+    ),
 )
-
-if language != st.session_state.get("selected_language"):
-    st.session_state["selected_language"] = language
-
 
 st.subheader("Edit prompt templates")
 st.caption(
-    "Templates must keep variable placeholders like {today}, {content}, {image_count}, {page_idx}."
+    "Templates must keep variable placeholders like {today}, {content}, {image_count}."
 )
 
 default_lang_prompts: Dict[str, str] = DEFAULT_PROMPTS.get(language, {})
-user_lang_prompts: Dict[str, str] = st.session_state.get("custom_prompts", {}).get(
-    language, {}
-)
+user_lang_prompts: Dict[str, str] = get_config().custom_prompts.get(language, {})
 
 # Build editable map with defaults overlaid by user edits
 editable_prompts: Dict[str, str] = {**default_lang_prompts, **user_lang_prompts}
@@ -84,19 +74,21 @@ else:
             if problems:
                 st.error("Cannot save. Fix missing variables:\n" + "\n".join(problems))
             else:
-                curr = st.session_state.get("custom_prompts", {})
+                cfg = get_config()
+                curr = cfg.custom_prompts
                 curr_lang = curr.get(language, {})
                 curr_lang.update(updated)
                 curr[language] = curr_lang
-                st.session_state["custom_prompts"] = curr
+                cfg.custom_prompts = curr
                 st.success("Saved prompt edits for this language.")
 
     with cols[1]:
         if st.button("Reset to defaults", type="secondary"):
-            curr = st.session_state.get("custom_prompts", {})
+            cfg = get_config()
+            curr = cfg.custom_prompts
             if language in curr:
                 curr.pop(language)
-                st.session_state["custom_prompts"] = curr
+                cfg.custom_prompts = curr
             # Also reset text areas immediately
             for key in default_lang_prompts.keys():
                 st.session_state[f"ta_{language}_{key}"] = default_lang_prompts[key]

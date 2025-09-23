@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from typing import Optional
 from attr import has
 from langchain_openai import ChatOpenAI
@@ -53,11 +54,10 @@ def display_analysis_results(
     # Get results from the graph state
     text = result.get("text", "")
     analysis = result.get("analysis", "")
-    images = result.get("images", [])
     analysis_complete = result.get("analysis_complete", False)
 
     # Display results in tabs
-    tab1, tab2, tab3 = st.tabs(["🔍 Analysis", "📝 Extracted Text", "🖼️ Images"])
+    tab1, tab2 = st.tabs(["🔍 Analysis", "📝 Extracted Text"])
 
     with tab1:
         st.subheader("Document Analysis")
@@ -89,15 +89,6 @@ def display_analysis_results(
         else:
             st.warning("No text was extracted from the document")
 
-    with tab3:
-        st.subheader("Extracted Images")
-        if images:
-            st.write(f"Found {len(images)} images in the document:")
-            for i, img in enumerate(images, 1):
-                st.image(img, caption=f"Image {i}", width="stretch")
-        else:
-            st.info("No images were extracted from the document")
-
 
 @staticmethod
 def show_error(error_message: str, exception: Optional[Exception] = None) -> None:
@@ -117,8 +108,11 @@ def show_error(error_message: str, exception: Optional[Exception] = None) -> Non
 with st.container(horizontal=True, horizontal_alignment="right"):
     if st.button("🧵 New Thread"):
         st.session_state["messages"] = []
+        st.session_state["session_id"] = f"chat-{uuid.uuid4()}"
+        st.session_state["uploaded_file"] = None
         st.rerun()
 
+cfg = get_config()
 
 # Main chat interface
 st.title("💬 Receipts Analyzer")
@@ -126,14 +120,11 @@ st.markdown(
     "Process your invoices and receipts with LLMs according to the rules defined in natural language."
 )
 
-# Show selected model info (VLM only)
-cfg = get_config()
-
-
 if has_configured_models():
     st.info(
         f"""
         🤖 VLM: Using **{cfg.vlm.model_id}** from **{cfg.vlm.provider}** (at {cfg.vlm.host})
+        
         🤖 Reasoning: Using **{cfg.reason.model_id}** from **{cfg.reason.provider}** (at {cfg.reason.host})
         """
     )
@@ -146,7 +137,11 @@ if has_configured_models():
     )
 
     # Upload file
-    uploaded_file = st.file_uploader("Upload a PDF or PNG file", type=["pdf", "png"])
+    uploaded_file = st.file_uploader(
+        "Upload a PDF or PNG file",
+        type=["pdf", "png", "heif", "heic"],
+        key="uploaded_file",
+    )
     if uploaded_file:
         st.info(f"Uploaded: {uploaded_file.name} ({uploaded_file.size} bytes)")
 
@@ -169,6 +164,7 @@ if has_configured_models():
                             uploaded_file,
                             cfg,
                             [st_callback, metrics_callback, langfuse_handler],
+                            thread_id=st.session_state["session_id"],
                         )
                     )
 
