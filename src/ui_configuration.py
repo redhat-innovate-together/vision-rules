@@ -244,8 +244,9 @@ debug_mode = st.checkbox(
     "Debug Mode",
     key="debug_mode",
     value=cfg.debug_mode,
-    help="Enable debug output in stdout",
+    help="Enable tracing of requests and responses in Langfuse. You have to configure `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` in your environment as well.",
 )
+
 sync_config("debug_mode", debug_mode)
 
 if st.button("🔄 Refresh Available Models & Tools"):

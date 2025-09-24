@@ -1,16 +1,14 @@
 import asyncio
 import uuid
 from typing import Optional
-from attr import has
-from langchain_openai import ChatOpenAI
+from langfuse import get_client
 from langfuse.langchain import CallbackHandler
 import streamlit as st
 from langchain_core.messages import HumanMessage, AIMessage
 
 from src.graph import invoke_graph
 from src.st_cb import StreamlitCallbackHandler, MetricsCallback
-from src.config import ModelParams, get_config, has_configured_models
-from src.model_discovery import DiscoveredModel
+from src.config import get_config, has_configured_models
 
 
 def display_message(msg):
@@ -156,14 +154,18 @@ if has_configured_models():
                     chat_container=processing_container
                 )
                 metrics_callback = MetricsCallback()
-                langfuse_handler = CallbackHandler()
+                callbacks = [st_callback, metrics_callback]
+                langfuse = get_client()
+
+                if cfg.debug_mode and langfuse.auth_check():
+                    callbacks.append(CallbackHandler())
 
                 with st.spinner("Processing document..."):
                     result = asyncio.run(
                         invoke_graph(
                             uploaded_file,
                             cfg,
-                            [st_callback, metrics_callback, langfuse_handler],
+                            callbacks,
                             thread_id=st.session_state["session_id"],
                         )
                     )

@@ -1,10 +1,11 @@
 from typing import TypedDict, Any
 from langgraph.graph import StateGraph, START, END
+import traceback
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 from langchain_openai import ChatOpenAI
-from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.runnables.history import RunnableWithMessageHistory
@@ -48,6 +49,7 @@ class GState(TypedDict, total=False):
 
 
 def ai_chat(model_info: DiscoveredModel, model_params: ModelParams) -> ChatOpenAI:
+
     provider = model_info.provider
     api_key = model_params.api_key or (
         "not-needed" if provider not in ["gemini", "openai"] else model_params.api_key
@@ -151,11 +153,10 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
         ),
         app_cfg.reason.params,
     )
-    llm_with_hist = with_history(reasoning_llm)
+    # Intentionally do NOT use history for the reasoning step to avoid resending images
 
     description = state.get("description", "")
     details = state.get("details")
-    image_uri = state.get("image_uri")
 
     if description:
         content = description
@@ -185,11 +186,16 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
     ]
 
     try:
-        response = await llm_with_hist.ainvoke(messages, config=config)
+        response = await reasoning_llm.ainvoke(messages)
         analysis_result = (
             response.content
             if isinstance(response.content, str)
             else str(response.content)
+        )
+        # Append the reasoning exchange to history for downstream steps
+        hist = get_session_history(config)
+        await hist.aadd_messages(
+            [HumanMessage(content=analysis_prompt), AIMessage(content=analysis_result)]
         )
         return {
             "analysis": analysis_result,
@@ -198,7 +204,13 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
             "analysis_system_used": analysis_system,
         }
     except Exception as e:
-        return {"analysis": f"Analysis failed: {str(e)}", "analysis_complete": False}
+        # Return concise message by default; include traceback when debug_mode is enabled
+        if app_cfg.debug_mode:
+            debug_details = traceback.format_exc()
+            message = f"Analysis failed: {e.__class__.__name__}: {e}\n\n<debug>\n{debug_details}\n</debug>"
+        else:
+            message = f"Analysis failed. {str(e)}."
+        return {"analysis": message, "analysis_complete": False}
 
 
 # ---------------------------

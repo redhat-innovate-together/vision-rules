@@ -22,6 +22,7 @@ MAAS_GEMINI_API_KEY = os.getenv("MAAS_GEMINI_API_KEY", "<unknown>")
 
 # Known external endpoints to check (localhost will be auto-discovered)
 KNOWN_AI_ENDPOINTS = [
+    "https://vlm-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com",
     "https://model-inference-genai25-deployments.apps.brno-hack1-pool-b96ls.aws.rh-ods.com",
     "https://api.openai.com",
     "https://generativelanguage.googleapis.com",

@@ -34,7 +34,7 @@ class ModelSelection:
 class AppConfig:
     enable_local_model_scan: bool = False
     available_models: DiscoveryResult | None = None
-    debug_mode: bool = True
+    debug_mode: bool = False
 
     # models setup
     vlm: ModelSelection = field(default_factory=ModelSelection)
@@ -134,7 +134,7 @@ def app_config_from_dict(data: dict[str, Any]) -> AppConfig:
     """
     cfg = AppConfig()
     cfg.enable_local_model_scan = bool(data.get("enable_local_model_scan", False))
-    cfg.debug_mode = bool(data.get("debug_mode", True))
+    cfg.debug_mode = bool(data.get("debug_mode", False))
     cfg.selected_language = str(data.get("selected_language", cfg.selected_language))
     cfg.custom_prompts = dict(data.get("custom_prompts", {}))
     cfg.exclude_models = list(data.get("exclude_models", cfg.exclude_models))
