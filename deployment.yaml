@@ -27,13 +27,6 @@ spec:
           #  now that container RUN command does not use uv, we don't need to override
           ports:
             - containerPort: 8501
-          volumeMounts:
-            # PermissionError: [Errno 13] Permission denied: '.artifacts'
-            - name: artifacts-volume
-              mountPath: /app/.artifacts
-      volumes:
-        - name: artifacts-volume
-          emptyDir: { }
 ---
 apiVersion: v1
 kind: Service
