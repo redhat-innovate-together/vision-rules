@@ -47,18 +47,21 @@ def display_analysis_results(
         st.error(f"Processing failed: {result['error']}")
         return
 
-    st.success("Document analysis complete!")
+    st.success("Receipt validation complete!")
 
     # Get results from the graph state
-    text = result.get("text", "")
     analysis = result.get("analysis", "")
+    description = result.get("description", "")
+    details = result.get("details", {})
     analysis_complete = result.get("analysis_complete", False)
 
     # Display results in tabs
-    tab1, tab2 = st.tabs(["🔍 Analysis", "📝 Extracted Text"])
+    tab1, tab2, tab3 = st.tabs(
+        ["☑️ Validation", "🧾 Receipt Content", "䷦ Structured Content"]
+    )
 
     with tab1:
-        st.subheader("Document Analysis")
+        st.subheader("Receipt Validation")
         if analysis_complete and analysis:
             st.markdown(analysis)
 
@@ -73,19 +76,18 @@ def display_analysis_results(
             st.warning("Analysis not completed or unavailable")
 
     with tab2:
-        st.subheader(f"Extracted Text")
-        if text:
-            st.markdown(text)
-
-            # Download button for extracted text
-            st.download_button(
-                label="Download Extracted Text",
-                data=text,
-                file_name=f"{filename.replace('.pdf', '')}-extracted.md",
-                mime="text/markdown",
-            )
+        st.subheader(f"Content")
+        if description:
+            st.markdown(description)
         else:
-            st.warning("No text was extracted from the document")
+            st.warning("No text was extracted from the receipt")
+
+    with tab3:
+        st.subheader(f"Structured Content")
+        if details:
+            st.json(details)
+        else:
+            st.warning("No structured content was extracted from the receipt")
 
 
 @staticmethod

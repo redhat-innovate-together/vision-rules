@@ -14,7 +14,12 @@ from pillow_heif import register_heif_opener  # type: ignore
 import pypdfium2
 
 from src import InputLike
-from src.db import get_blob_store, to_uri as db_to_uri, from_uri as db_from_uri
+from src.db import (
+    get_blob_store,
+    to_uri as db_to_uri,
+    from_uri as db_from_uri,
+    is_supported_uri as db_is_supported_uri,
+)
 
 register_heif_opener()  # type: ignore
 
@@ -67,7 +72,7 @@ class InputProcessor:
 
         if isinstance(src, str):
             s = src.strip()
-            if s.startswith("db://file/"):
+            if db_is_supported_uri(s):
                 data, name, _mime = _BLOB_STORE.get(_from_uri(s))
                 return data, name
             p = Path(s)

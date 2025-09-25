@@ -1,7 +1,8 @@
 from typing import TypedDict, Any
 from langgraph.graph import StateGraph, START, END
 import traceback
-from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 from langchain_openai import ChatOpenAI
@@ -230,7 +231,7 @@ async def apply_feedback_node(state: GState, config: RunnableConfig) -> GState:
 
 
 def create_document_processing_graph(
-    checkpointer: AsyncSqliteSaver,
+    checkpointer: BaseCheckpointSaver[str],
 ) -> CompiledStateGraph[GState, None, GState, GState]:
     g = StateGraph(GState)
 
@@ -263,9 +264,10 @@ async def invoke_graph(
     app_config: AppConfig,
     callables: list[Any],
     thread_id: str,
+    checkpointer: BaseCheckpointSaver[str] = InMemorySaver(),
 ) -> dict[str, Any]:
 
-    # Persist input to SQLite BLOB store; returns db://file/<id>
+    # Persist input to blob store; returns mem://file/<id> (default) or db://file/<id>
     input_uri = InputProcessor.persist_input(uploaded_file)
 
     initial_state: GState = {
@@ -274,11 +276,10 @@ async def invoke_graph(
         "session_id": thread_id,
     }
 
-    async with AsyncSqliteSaver.from_conn_string("checkpoints.db") as saver:
-        graph_runnable = create_document_processing_graph(saver)
+    graph_runnable = create_document_processing_graph(checkpointer)
 
-        config: RunnableConfig = {
-            "callbacks": callables,
-            "configurable": {"thread_id": thread_id, "session_id": thread_id},
-        }
-        return await graph_runnable.ainvoke(initial_state, config=config)
+    config: RunnableConfig = {
+        "callbacks": callables,
+        "configurable": {"thread_id": thread_id, "session_id": thread_id},
+    }
+    return await graph_runnable.ainvoke(initial_state, config=config)
