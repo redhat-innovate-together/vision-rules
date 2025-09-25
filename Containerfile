@@ -6,6 +6,7 @@ FROM registry.redhat.io/ubi9/python-312:latest
 USER 0
 WORKDIR /app
 COPY --chown=1001:0 src/ /app/src/
+COPY --chown=1001:0 .streamlit/ /app/.streamlit/
 COPY --chown=1001:0 app.py requirements.txt ca-complete.pem setup_ssl.sh /app/
 RUN chown -R 1001:0 ./
 USER 1001
