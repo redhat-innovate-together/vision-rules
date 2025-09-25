@@ -12,13 +12,13 @@ except Exception:
     psycopg = None  # type: ignore
 
 
-DEFAULT_SQLITE_PATH = Path(".artifacts/store.db")
-DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-
 class BlobStore(Protocol):
     def insert(self, data: bytes, name: str, mime: str) -> str: ...
     def get(self, fid: str) -> tuple[bytes, str, str]: ...
+
+
+# This path need to be mounted read/write for the container
+DEFAULT_SQLITE_PATH = Path(".artifacts/store.db")
 
 
 @dataclass(slots=True)
@@ -41,6 +41,9 @@ class InMemoryBlobStore:
 @dataclass(slots=True)
 class SqliteBlobStore:
     path: Path = DEFAULT_SQLITE_PATH
+
+    def __init__(self):
+        DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     def _conn(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path)
