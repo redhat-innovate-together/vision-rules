@@ -187,7 +187,8 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
     ]
 
     try:
-        response = await reasoning_llm.ainvoke(messages)
+        # Pass through config so callbacks receive streaming events during analysis
+        response = await reasoning_llm.ainvoke(messages, config=config)
         analysis_result = (
             response.content
             if isinstance(response.content, str)

@@ -84,6 +84,26 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
         self._ensure_ctx()
         self._ai_placeholder.error(str(error))
 
+    # ---- ChatModel (explicit hooks for ChatOpenAI et al.) ----
+    def on_chat_model_start(self, *_, **__):
+        # Mirror LLM start behavior to support chat model callbacks
+        self.on_llm_start()
+
+    def on_chat_model_stream(self, chunk, *_, **__):
+        # Extract token/content from chunk and reuse LLM new token behavior
+        token = getattr(chunk, "content", None)
+        if not isinstance(token, str):
+            # Fallbacks some providers use
+            token = getattr(chunk, "delta", "") or ""
+            token = str(token)
+        self.on_llm_new_token(token)
+
+    def on_chat_model_end(self, *_, **__):
+        self.on_llm_end()
+
+    def on_chat_model_error(self, error: Exception, *_, **__):
+        self.on_llm_error(error)
+
     # ---- Tools ----
     def on_tool_start(
         self, serialized: dict[str, Any], input_str: str, run_id: str, *_, **__
