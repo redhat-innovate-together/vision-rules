@@ -1,9 +1,19 @@
-# modify the `image:` to point where the image is pushed
+# Vision-Rules Deployment
+#
+# This deployment uses ConfigMap and Secrets for configuration.
+# See configmap.yaml, secrets.yaml, and ca-bundle-configmap.yaml for details.
+#
+# Complete deployment steps:
+#  1. oc apply -f modules/vision-rules/configmap.yaml -n your-namespace
+#  2. oc apply -f modules/vision-rules/secrets.yaml -n your-namespace  (if using API keys)
+#  3. oc apply -f modules/vision-rules/ca-bundle-configmap.yaml -n your-namespace  (if using custom CA)
+#  4. oc apply -f modules/vision-rules/deployment.yaml -n your-namespace
+#  5. oc apply -f modules/vision-rules/service.yaml -n your-namespace
+#  6. oc apply -f modules/vision-rules/route.yaml -n your-namespace
+#
+# Modify the `image:` to point where your built image is pushed
 # e.g. image: quay.io/<your-username>/vision-rules:latest
 
-# deploy with
-#  oc apply -f modules/vision-rules/deployment.yaml -n your-namespace
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,67 +32,52 @@ spec:
     spec:
       containers:
         - name: vision-rules
-          image: quay.io/<your-username>/vision-rules:latest # modify this
+          image: quay.io/dprod/vision-rules:latest
+          ports:
+            - containerPort: 8501
+              name: http
+          # Import all configuration from ConfigMap
+          envFrom:
+            - configMapRef:
+                name: vision-rules-config
+                optional: true
+          # API keys from Secrets
           env:
-            # Optional: Pre-configure VLM model (Vision Language Model)
-            # If not set, users can configure via UI
-            # - name: VLM_PROVIDER
-            #   value: "rhoai"
-            # - name: VLM_HOST
-            #   value: "vlm-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com"
-            # - name: VLM_MODEL_ID
-            #   value: "vlm-model-service"
-
-            # Optional: VLM API key/token (from Secret - recommended)
-            # - name: VLM_API_KEY
-            #   valueFrom:
-            #     secretKeyRef:
-            #       name: vision-rules-secrets
-            #       key: vlm-api-key
-            #       optional: true
-
-            # Optional: Pre-configure Reasoning model
-            # If not set, users can configure via UI
-            # - name: REASONING_PROVIDER
-            #   value: "rhoai"
-            # - name: REASONING_HOST
-            #   value: "reasoning-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com"
-            # - name: REASONING_MODEL_ID
-            #   value: "reasoning_model_service"
-
-            # Optional: Reasoning model API key/token (from Secret - recommended)
-            # - name: REASONING_API_KEY
-            #   valueFrom:
-            #     secretKeyRef:
-            #       name: vision-rules-secrets
-            #       key: reasoning-api-key
-            #       optional: true
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: vision-rules
-  labels:
-    app: vision-rules
-spec:
-  selector:
-    app: vision-rules
-  ports:
-    - protocol: TCP
-      port: 8501
-      targetPort: 8501
----
-apiVersion: route.openshift.io/v1
-kind: Route
-metadata:
-  name: vision-rules
-  labels:
-    app: vision-rules
-spec:
-  to:
-    kind: Service
-    name: vision-rules
-    weight: 100
-  port:
-    targetPort: 8501
-  wildcardPolicy: None
+            - name: VLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vision-rules-secrets
+                  key: vlm-api-key
+                  optional: true
+            - name: REASONING_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vision-rules-secrets
+                  key: reasoning-api-key
+                  optional: true
+            # SSL/TLS Certificate Configuration
+            - name: REQUESTS_CA_BUNDLE
+              value: "/etc/ssl/certs/ca-bundle.crt"
+            - name: SSL_CERT_FILE
+              value: "/etc/ssl/certs/ca-bundle.crt"
+          # Mount custom CA certificate bundle
+          volumeMounts:
+            - name: ca-bundle
+              mountPath: /etc/ssl/certs
+              readOnly: true
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "2000m"
+      # Volume for custom CA certificates
+      volumes:
+        - name: ca-bundle
+          configMap:
+            name: ca-bundle
+            optional: true
+            items:
+              - key: ca-bundle.crt
+                path: ca-bundle.crt

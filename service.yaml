@@ -1,0 +1,21 @@
+# Service for Vision-Rules application
+# Exposes the Streamlit application within the cluster
+
+# Apply with:
+#  oc apply -f modules/vision-rules/service.yaml -n your-namespace
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: vision-rules
+  labels:
+    app: vision-rules
+spec:
+  selector:
+    app: vision-rules
+  ports:
+    - protocol: TCP
+      port: 8501
+      targetPort: 8501
+      name: http
+  type: ClusterIP

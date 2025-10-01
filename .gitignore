@@ -8,6 +8,10 @@ __pycache__
 .env.local
 .env.production
 
+# NOTE: secrets.yaml is safe to commit as a template (all values commented)
+# If you create secrets.yaml with real values, add it here:
+# secrets.yaml
+
 # SSL certificates and keys
 *.pem
 *.crt

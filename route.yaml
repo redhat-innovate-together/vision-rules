@@ -1,0 +1,23 @@
+# Route for Vision-Rules application
+# Exposes the application externally with HTTPS
+
+# Apply with:
+#  oc apply -f modules/vision-rules/route.yaml -n your-namespace
+
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: vision-rules
+  labels:
+    app: vision-rules
+spec:
+  to:
+    kind: Service
+    name: vision-rules
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

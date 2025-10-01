@@ -7,15 +7,16 @@ USER 0
 WORKDIR /app
 COPY --chown=1001:0 src/ /app/src/
 COPY --chown=1001:0 .streamlit/ /app/.streamlit/
-COPY --chown=1001:0 app.py requirements.txt ca-complete.pem setup_ssl.sh /app/
+COPY --chown=1001:0 app.py requirements.txt /app/
 RUN chown -R 1001:0 ./
 USER 1001
 
 # Install the dependencies
-# FIXME custom CA certificate should be handled by OpenShift
 RUN pip install -U pip && \
-    pip install -r requirements.txt && \
-    /bin/bash setup_ssl.sh
+    pip install -r requirements.txt
+
+# NOTE: Custom CA certificates are handled by OpenShift ConfigMap
+# mounted at /etc/ssl/certs/ca-bundle.crt (see deployment.yaml)
 
 EXPOSE 8501
 CMD ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0", "--browser.gatherUsageStats", "false"]

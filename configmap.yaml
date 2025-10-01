@@ -1,0 +1,24 @@
+# ConfigMap for Vision-Rules model configuration
+# This contains non-sensitive configuration for VLM and Reasoning models
+
+# Apply with:
+#  oc apply -f modules/vision-rules/configmap.yaml -n your-namespace
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vision-rules-config
+  labels:
+    app: vision-rules
+data:
+  # VLM (Vision Language Model) Configuration
+  # Uncomment and customize these values to pre-configure the VLM and reasoning models
+  # If not set, users can configure via the application UI
+
+  # VLM_PROVIDER: "rhoai"
+  # VLM_HOST: "vlm-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com"
+  # VLM_MODEL_ID: "vlm-model-service"
+
+  # REASONING_PROVIDER: "rhoai"
+  # REASONING_HOST: "https://reasoning-model-service-genai25-deployments.apps.genai25-demo-pool-fh8b5.aws.rh-ods.com"
+  # REASONING_MODEL_ID: "reasoning-model-service"

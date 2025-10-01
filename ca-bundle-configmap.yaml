@@ -1,0 +1,30 @@
+# ConfigMap for custom CA certificate bundle
+# This allows the application to trust custom/internal certificate authorities
+# without baking certificates into the container image
+
+# Create from your CA certificate file:
+#  oc create configmap ca-bundle \
+#    --from-file=ca-bundle.crt=/path/to/your/ca-complete.pem \
+#    -n your-namespace
+
+# Or apply this YAML after adding your certificate content below
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ca-bundle
+  labels:
+    app: vision-rules
+data:
+  # Add your CA certificate bundle here
+  # You can get this from your OpenShift cluster's trusted CA bundle:
+  #   oc get configmap -n openshift-config-managed default-ingress-cert -o jsonpath='{.data.ca-bundle\.crt}'
+
+  # Or from your system (macOS example):
+  #   security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain
+
+  # For now, this is empty - uncomment and add your CA bundle:
+  # ca-bundle.crt: |
+  #   -----BEGIN CERTIFICATE-----
+  #   ... your CA certificate content here ...
+  #   -----END CERTIFICATE-----
