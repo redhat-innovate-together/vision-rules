@@ -205,12 +205,15 @@ if has_configured_models():
     # Process button
     if st.button("Process file", type="primary") and uploaded_file is not None:
 
-        # Process the AI's response and handles graph events using the callback mechanism
-        with st.container() as processing_container:
+        # Process the AI's response with high-level status updates
+        processing_container = st.empty()
+        with processing_container.container():
             try:
-                # Create callback handlers
+                # Create callback handlers - use 'full' mode in debug, 'minimal' otherwise
+                callback_mode = 'full' if cfg.debug_mode else 'minimal'
                 st_callback = StreamlitCallbackHandler(
-                    chat_container=processing_container
+                    chat_container=st.container(),
+                    mode=callback_mode
                 )
                 metrics_callback = MetricsCallback()
                 callbacks = [st_callback, metrics_callback]
@@ -219,19 +222,24 @@ if has_configured_models():
                 if cfg.debug_mode and langfuse.auth_check():
                     callbacks.append(CallbackHandler())
 
-                with st.spinner("Processing document..."):
-                    result = asyncio.run(
-                        invoke_graph(
-                            uploaded_file,
-                            cfg,
-                            callbacks,
-                            thread_id=st.session_state["session_id"],
-                        )
+                # Show initial progress
+                st_callback.update_status("Starting document processing")
+
+                # Process the document
+                result = asyncio.run(
+                    invoke_graph(
+                        uploaded_file,
+                        cfg,
+                        callbacks,
+                        thread_id=st.session_state["session_id"],
                     )
+                )
 
                 # Get metrics from callback
                 metrics = metrics_callback.get_metrics()
-                st_callback.stop_spinner("Processing completed", state="complete")
+
+                # Show completion message with total time
+                st_callback.complete_phase("Processing completed")
 
                 # Store results in session state for persistence across reruns
                 st.session_state["last_result"] = result
@@ -246,10 +254,15 @@ if has_configured_models():
                     analysis_msg.metrics = metrics
                     st.session_state["messages"].append(analysis_msg)
 
+                # Wait briefly to show completion message, then clear and rerun
+                import time
+                time.sleep(1)
+                processing_container.empty()
+
             except Exception as e:
                 error_msg = f"Error: {str(e)}"
                 show_error(error_msg, e)
-                st_callback.stop_spinner("Failed", state="error")
+                st_callback.update_status(f"❌ Processing failed: {str(e)}")
                 st.session_state["messages"].append(AIMessage(content=error_msg))
 
     # Display last processing results (persists across reruns)

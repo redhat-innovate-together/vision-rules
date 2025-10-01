@@ -24,23 +24,36 @@ def _pretty_json(x: Any) -> str:
 
 class StreamlitCallbackHandler(BaseCallbackHandler):
     """
-    AI tokens stream plainly; tool calls/results go into collapsed expanders.
-    Works even if callbacks fire on a worker thread.
+    Streamlit callback handler with configurable verbosity levels.
+
+    Modes:
+    - 'minimal': Only high-level step indicators with timing (e.g., "Extracting with VLM... (2.3s)")
+    - 'full': Everything including streaming tokens and tool calls
     """
 
-    def __init__(self, chat_container: st.delta_generator.DeltaGenerator = None):
+    def __init__(
+        self,
+        chat_container: st.delta_generator.DeltaGenerator = None,
+        mode: str = "minimal",
+    ):
         # capture ctx from the main Streamlit thread
         self._ctx = get_script_run_ctx() if get_script_run_ctx else None
+        self.mode = mode  # 'minimal' or 'full'
 
         # Pre-create UI anchors in the main thread
         self.chat_container = chat_container or st.chat_message("assistant")
         with self.chat_container:
             self._spinner_placeholder = st.empty()
-            self._ai_placeholder = st.empty()
-            self._tools_area = st.container()
+            self._status_placeholder = st.empty()
+            if mode == "full":
+                self._ai_placeholder = st.empty()
+                self._tools_area = st.container()
+
         self._ai_buf = []
         self._tool_blocks: dict[str, dict[str, Any]] = {}
         self._should_clear_buffer = False
+        self._current_step = ""
+        self._phase_start_time = None
 
     def _ensure_ctx(self):
         # Bind this (possibly worker) thread to Streamlit run ctx
@@ -59,15 +72,91 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
         if hasattr(self, "_status") and self._status:
             self._status.update(label=f"{msg}", state=state)
 
-    # ---- LLM (AI) ----
-    def on_llm_start(self, *_, **__):
+    def update_status(self, message: str, start_timer: bool = True):
+        """Update high-level status message with optional timing."""
         self._ensure_ctx()
-        # Don't clear the buffer immediately - let users read the previous content
+        self._current_step = message
+        if start_timer:
+            self._phase_start_time = time.time()
+        self._refresh_status_with_timer()
+
+    def _format_elapsed_time(self) -> str:
+        """Format elapsed time since phase started."""
+        if self._phase_start_time is None:
+            return ""
+        elapsed = time.time() - self._phase_start_time
+        if elapsed < 1:
+            return f"{elapsed*1000:.0f}ms"
+        elif elapsed < 60:
+            return f"{elapsed:.1f}s"
+        else:
+            mins = int(elapsed // 60)
+            secs = elapsed % 60
+            return f"{mins}m {secs:.1f}s"
+
+    def _refresh_status_with_timer(self):
+        """Refresh the current status message with updated timer."""
+        if self.mode == "minimal" and self._current_step and self._phase_start_time:
+            elapsed = self._format_elapsed_time()
+            self._status_placeholder.info(f"🔄 {self._current_step} ({elapsed})")
+        elif self._current_step:
+            self._status_placeholder.info(f"🔄 {self._current_step}")
+
+    def complete_phase(self, message: str):
+        """Mark phase as complete with total time."""
+        self._ensure_ctx()
+        elapsed = self._format_elapsed_time()
+        self._status_placeholder.success(f"✅ {message} ({elapsed})")
+
+    # ---- Chain/Node events for graph execution tracking ----
+    def on_chain_start(
+        self, serialized: dict[str, Any] = None, inputs: dict[str, Any] = None, *, run_id=None, name=None, tags=None, metadata=None, **kwargs
+    ):
+        """Track when graph nodes start."""
+        self._ensure_ctx()
+        if self.mode == "full":
+            return
+
+        # With RunnableLambda wrapping, use the 'name' parameter from kwargs
+        # which contains the run_name set via with_config(run_name="...")
+        run_name = name or ""
+
+        # Map node names to user-friendly messages
+        if "extract_vlm" in run_name:
+            self.update_status("Extracting content from image with VLM")
+        elif "analyze" in run_name:
+            self.update_status("Analyzing extracted content")
+        elif "bootstrap" in run_name:
+            self.update_status("Initializing session")
+
+    def on_chain_end(self, outputs: dict[str, Any] = None, *_, **__):
+        """Track when graph nodes complete."""
+        # Refresh timer one last time for this phase
+        if self.mode == "minimal":
+            self._ensure_ctx()
+            self._refresh_status_with_timer()
+
+    # ---- LLM (AI) ----
+    def on_llm_start(self, serialized=None, *_, **__):
+        self._ensure_ctx()
+        if self.mode == "minimal":
+            # Update timer display on LLM start
+            self._refresh_status_with_timer()
+            return
+
         # Mark that we should clear on the first new token
         self._should_clear_buffer = True
         self._start_spinner()
 
     def on_llm_new_token(self, token: str, *_, **__):
+        if self.mode == "minimal":
+            # Update timer periodically (every ~10 tokens to avoid too frequent updates)
+            if len(self._ai_buf) % 10 == 0:
+                self._ensure_ctx()
+                self._refresh_status_with_timer()
+            self._ai_buf.append(token)  # Still track for counting
+            return
+
         self._ensure_ctx()
         # Clear buffer on first token of a new LLM call
         if self._should_clear_buffer:
@@ -78,17 +167,26 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
         self._ai_placeholder.write("".join(self._ai_buf))
 
     def on_llm_end(self, *_, **__):
+        if self.mode == "minimal":
+            # Final timer update when LLM completes
+            self._ensure_ctx()
+            self._refresh_status_with_timer()
+            return
+
         self._ensure_ctx()
         self._ai_placeholder.write("".join(self._ai_buf))
 
     def on_llm_error(self, error: Exception, *_, **__):
         self._ensure_ctx()
-        self._ai_placeholder.error(str(error))
+        if self.mode == "minimal":
+            self._status_placeholder.error(f"❌ Error: {str(error)}")
+        else:
+            self._ai_placeholder.error(str(error))
 
     # ---- ChatModel (explicit hooks for ChatOpenAI et al.) ----
-    def on_chat_model_start(self, *_, **__):
+    def on_chat_model_start(self, serialized=None, *_, **__):
         # Mirror LLM start behavior to support chat model callbacks
-        self.on_llm_start()
+        self.on_llm_start(serialized=serialized)
 
     def on_chat_model_stream(self, chunk, *_, **__):
         # Extract token/content from chunk and reuse LLM new token behavior
@@ -109,6 +207,9 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
     def on_tool_start(
         self, serialized: dict[str, Any], input_str: str, run_id: str, *_, **__
     ):
+        if self.mode != "full":
+            return  # Only show tool details in full mode
+
         self._ensure_ctx()
         name = serialized.get("name") or "tool"
         with self._tools_area:
@@ -121,12 +222,18 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
         self._tool_blocks[run_id] = {"name": name, "res_ph": res_ph}
 
     def on_tool_end(self, output: str, run_id: str, *_, **__):
+        if self.mode != "full":
+            return
+
         self._ensure_ctx()
         blk = self._tool_blocks.get(run_id)
         if blk:
             blk["res_ph"].code(_pretty_json(output), language="json")
 
     def on_tool_error(self, error: Exception, run_id: str, *_, **__):
+        if self.mode != "full":
+            return
+
         self._ensure_ctx()
         blk = self._tool_blocks.get(run_id)
         if blk:

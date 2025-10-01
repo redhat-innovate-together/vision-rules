@@ -111,7 +111,7 @@ async def bootstrap(state: GState, config: RunnableConfig) -> GState:
 # ---------------------------
 
 
-async def vlm_recognition_node(state: GState, config: RunnableConfig) -> GState:
+async def extract_vlm(state: GState, config: RunnableConfig) -> GState:
     sid = _get_session_id(config)
     app_cfg = app_config_from_dict(state["app_config"])
     vlm_llm = ai_chat(
@@ -150,7 +150,9 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
     app_cfg = app_config_from_dict(state["app_config"])
     reasoning_llm = ai_chat(
         app_cfg.available_models.find_model(
-            app_cfg.reasoning.provider, app_cfg.reasoning.host, app_cfg.reasoning.model_id
+            app_cfg.reasoning.provider,
+            app_cfg.reasoning.host,
+            app_cfg.reasoning.model_id,
         ),
         app_cfg.reasoning.params,
     )
@@ -218,11 +220,11 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
 # ---------------------------
 # User interactions nodes
 # ---------------------------
-async def ask_user_node(state: GState, config: RunnableConfig) -> GState:
+async def ask_user(state: GState, config: RunnableConfig) -> GState:
     return {}
 
 
-async def apply_feedback_node(state: GState, config: RunnableConfig) -> GState:
+async def apply_feedback(state: GState, config: RunnableConfig) -> GState:
     return {}
 
 
@@ -238,11 +240,10 @@ def create_document_processing_graph(
 
     # nodes
     g.add_node("bootstrap", bootstrap)
-    g.add_node("extract_vlm", vlm_recognition_node)
-
+    g.add_node("extract_vlm", extract_vlm)
     g.add_node("analyze", analyze)
-    g.add_node("ask_user", ask_user_node)
-    g.add_node("apply_feedback", apply_feedback_node)
+    g.add_node("ask_user", ask_user)
+    g.add_node("apply_feedback", apply_feedback)
 
     # flow
     g.add_edge(START, "bootstrap")
