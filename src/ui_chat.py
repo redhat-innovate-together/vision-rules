@@ -31,6 +31,7 @@ def display_analysis_results(
     result: dict,
     filename: str,
     processing_container=None,
+    debug_mode: bool = False,
 ) -> None:
     """
     Display the analysis results from the graph processing.
@@ -39,6 +40,7 @@ def display_analysis_results(
         result: Result dictionary from graph processing
         filename: Original filename for downloads
         processing_container: Container to clear before showing results
+        debug_mode: Whether to show debug tab
     """
     # Clear previous processing content
     if processing_container:
@@ -58,9 +60,14 @@ def display_analysis_results(
     analysis_complete = result.get("analysis_complete", False)
 
     # Display results in tabs
-    tab1, tab2, tab3 = st.tabs(
-        ["☑️ Validation", "🧾 Receipt Content", "䷦ Structured Content"]
-    )
+    if debug_mode:
+        tab1, tab2, tab3, tab4 = st.tabs(
+            ["☑️ Validation", "🧾 Receipt Content", "䷦ Structured Content", "🔍 Debug"]
+        )
+    else:
+        tab1, tab2, tab3 = st.tabs(
+            ["☑️ Validation", "🧾 Receipt Content", "䷦ Structured Content"]
+        )
 
     with tab1:
         st.subheader("Receipt Validation")
@@ -91,6 +98,43 @@ def display_analysis_results(
         else:
             st.warning("No structured content was extracted from the receipt")
 
+    # Debug tab (only shown when debug_mode is enabled)
+    if debug_mode:
+        with tab4:
+            st.subheader("Debug Information")
+
+            # Show prompts used
+            if result.get("analysis_system_used"):
+                st.markdown("**System Prompt (analysis-system)**")
+                st.code(result["analysis_system_used"], language="markdown")
+
+            if result.get("analysis_prompt_used"):
+                st.markdown("**User Prompt (analysis)**")
+                st.code(result["analysis_prompt_used"], language="markdown")
+
+            # Download resized image sent to VLM
+            if result.get("image_uri"):
+                st.markdown("**Resized Image (sent to VLM)**")
+                from src.input_processor import InputProcessor
+
+                try:
+                    image_bytes = InputProcessor.uri_to_bytes(result["image_uri"])
+                    st.download_button(
+                        label="📥 Download Resized Image",
+                        data=image_bytes,
+                        file_name=f"{filename.rsplit('.', 1)[0]}_resized.png",
+                        mime="image/png",
+                        help="Download the actual image that was sent to the VLM (after resizing to max 2048px)",
+                        key="download_resized_image"
+                    )
+                    # Show image dimensions
+                    from PIL import Image
+                    import io
+                    img = Image.open(io.BytesIO(image_bytes))
+                    st.caption(f"Image dimensions: {img.width}x{img.height}px (max side: {max(img.width, img.height)}px)")
+                except Exception as e:
+                    st.error(f"Could not load resized image: {e}")
+
 
 @staticmethod
 def show_error(error_message: str, exception: Optional[Exception] = None) -> None:
@@ -111,7 +155,16 @@ with st.container(horizontal=True, horizontal_alignment="right"):
     if st.button("🧵 New Thread"):
         st.session_state["messages"] = []
         st.session_state["session_id"] = f"chat-{uuid.uuid4()}"
-        st.session_state["uploaded_file"] = None
+        # Remove the uploaded file widget state (don't set to None, delete the key)
+        if "uploaded_file" in st.session_state:
+            del st.session_state["uploaded_file"]
+        # Clear last processing results
+        if "last_result" in st.session_state:
+            del st.session_state["last_result"]
+        if "last_filename" in st.session_state:
+            del st.session_state["last_filename"]
+        if "last_metrics" in st.session_state:
+            del st.session_state["last_metrics"]
         st.rerun()
 
 cfg = get_config()
@@ -180,23 +233,10 @@ if has_configured_models():
                 metrics = metrics_callback.get_metrics()
                 st_callback.stop_spinner("Processing completed", state="complete")
 
-                # Display the analysis results
-                display_analysis_results(
-                    result, uploaded_file.name, processing_container
-                )
-
-                # Display metrics information
-                if metrics and metrics.get("metrics_summary"):
-                    st.caption(metrics.get("metrics_summary"))
-
-                # Debug: show which prompts were used
-                with st.expander("Show prompts used"):
-                    if result.get("analysis_system_used"):
-                        st.markdown("**analysis-system**")
-                        st.code(result["analysis_system_used"])
-                    if result.get("analysis_prompt_used"):
-                        st.markdown("**analysis**")
-                        st.code(result["analysis_prompt_used"])
+                # Store results in session state for persistence across reruns
+                st.session_state["last_result"] = result
+                st.session_state["last_filename"] = uploaded_file.name
+                st.session_state["last_metrics"] = metrics
 
                 # Store analysis in session state for chat
                 if result.get("analysis"):
@@ -211,6 +251,19 @@ if has_configured_models():
                 show_error(error_msg, e)
                 st_callback.stop_spinner("Failed", state="error")
                 st.session_state["messages"].append(AIMessage(content=error_msg))
+
+    # Display last processing results (persists across reruns)
+    if "last_result" in st.session_state:
+        result = st.session_state["last_result"]
+        filename = st.session_state.get("last_filename", "document")
+        metrics = st.session_state.get("last_metrics", {})
+
+        # Display the analysis results with debug tab if debug mode is on
+        display_analysis_results(result, filename, processing_container=None, debug_mode=cfg.debug_mode)
+
+        # Display metrics information
+        if metrics and metrics.get("metrics_summary"):
+            st.caption(metrics.get("metrics_summary"))
 
 
 else:
