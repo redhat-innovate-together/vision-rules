@@ -9,11 +9,11 @@ import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
+from typing import Optional
+from urllib.parse import urlparse
+
 import requests
 import yaml
-from urllib.parse import urlparse
-from typing import Optional
-
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "<unknown>")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "<unknown>")
@@ -23,10 +23,11 @@ MAAS_GEMINI_API_KEY = os.getenv("MAAS_GEMINI_API_KEY", "<unknown>")
 # Known external endpoints to check (localhost will be auto-discovered)
 KNOWN_AI_ENDPOINTS = [
     "https://vlm-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com",
-    "https://model-inference-genai25-deployments.apps.brno-hack1-pool-b96ls.aws.rh-ods.com",
+    "https://reasoning-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com",
+    "https://reasoning-model-service-genai25-deployments.apps.genai25-demo-pool-fh8b5.aws.rh-ods.com",
+    "https://vlm-model-service-genai25-deployments.apps.genai25-demo-pool-fh8b5.aws.rh-ods.com",
     "https://api.openai.com",
     "https://generativelanguage.googleapis.com",
-    "https://gemini--apicast-production.apps.int.stc.ai.prod.us-east-1.aws.paas.redhat.com",
 ]
 
 EXCLUDE_MODELS = [

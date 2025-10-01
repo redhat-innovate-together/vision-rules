@@ -1,13 +1,14 @@
 import os
+from typing import Literal
+
 import streamlit as st
 
 from app import get_available_models
-from src.model_discovery import DiscoveryResult, guess_api_key
-from typing import Literal
 from src.config import (
     get_config,
     sync_config,
 )
+from src.model_discovery import DiscoveryResult, guess_api_key
 
 
 def on_local_scan_change() -> None:
@@ -46,11 +47,11 @@ def remove_model_from_exclude(index: int) -> None:
         exclude_models.pop(index)
 
 
-def render_model_setup(model_type: Literal["vlm", "reason"], title: str) -> None:
+def render_model_setup(model_type: Literal["vlm", "reasoning"], title: str) -> None:
     """Render provider/host/model, API key and parameters for a role.
 
     Args:
-        model_type: Type of model (e.g., "vlm" or "reason").
+        model_type: Type of model (e.g., "vlm" or "reasoning").
         title: Column title to display.
     """
     st.markdown(f"**{title}**")
@@ -149,7 +150,7 @@ def render_model_setup(model_type: Literal["vlm", "reason"], title: str) -> None
 
     max_tokens = st.select_slider(
         "Max Tokens",
-        options=[2**i for i in list(range(7, 17))],
+        options=[2**i for i in list(range(7, 15))],
         value=selected_model.params.max_tokens,
         key=f"{model_type}.params.max_tokens.{model or 'none'}",
         help="Maximum number of tokens in response",
@@ -230,7 +231,7 @@ if cfg.available_models:
     with left_col:
         render_model_setup("vlm", "🖼️ VLM Model")
     with right_col:
-        render_model_setup("reason", "🧠 Reasoning Model")
+        render_model_setup("reasoning", "🧠 Reasoning Model")
 
     # No legacy mirrors; config is the source of truth
 else:

@@ -2,9 +2,8 @@ from typing import Dict
 
 import streamlit as st
 
-from src.prompts import DEFAULT_PROMPTS
 from src.config import get_config, sync_config
-
+from src.prompts import DEFAULT_PROMPTS
 
 st.title("Prompts & Language")
 

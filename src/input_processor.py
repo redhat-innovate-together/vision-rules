@@ -1,24 +1,28 @@
 import base64
 import html
 import io
+from io import BytesIO
 from pathlib import Path
 from typing import Optional
-from io import BytesIO
-from tqdm import tqdm
-
-from PIL import Image
-from PIL.ImageOps import exif_transpose
-
-from pillow_heif import register_heif_opener  # type: ignore
 
 import pypdfium2
+from PIL import Image
+from PIL.ImageOps import exif_transpose
+from pillow_heif import register_heif_opener  # type: ignore
+from tqdm import tqdm
 
 from src import InputLike
 from src.db import (
-    get_blob_store,
-    to_uri as db_to_uri,
     from_uri as db_from_uri,
+)
+from src.db import (
+    get_blob_store,
+)
+from src.db import (
     is_supported_uri as db_is_supported_uri,
+)
+from src.db import (
+    to_uri as db_to_uri,
 )
 
 register_heif_opener()  # type: ignore

@@ -1,13 +1,14 @@
 # streamlit_cb.py
 import json
-import streamlit as st
 import time
 from typing import Any
+
+import streamlit as st
 from langchain.callbacks.base import BaseCallbackHandler
 
 # Streamlit context helpers (version-safe)
 try:
-    from streamlit.runtime.scriptrunner import get_script_run_ctx, add_script_run_ctx
+    from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
 except Exception:
     get_script_run_ctx = add_script_run_ctx = None
 

@@ -1,14 +1,16 @@
 import asyncio
+import os
 import uuid
 from typing import Optional
+
+import streamlit as st
+from langchain_core.messages import AIMessage, HumanMessage
 from langfuse import get_client
 from langfuse.langchain import CallbackHandler
-import streamlit as st
-from langchain_core.messages import HumanMessage, AIMessage
 
-from src.graph import invoke_graph
-from src.st_cb import StreamlitCallbackHandler, MetricsCallback
 from src.config import get_config, has_configured_models
+from src.graph import invoke_graph
+from src.st_cb import MetricsCallback, StreamlitCallbackHandler
 
 
 def display_message(msg):
@@ -121,13 +123,15 @@ st.markdown(
 )
 
 if has_configured_models():
-    st.info(
-        f"""
-        🤖 VLM: Using **{cfg.vlm.model_id}** from **{cfg.vlm.provider}** (at {cfg.vlm.host})
-        
-        🤖 Reasoning: Using **{cfg.reason.model_id}** from **{cfg.reason.provider}** (at {cfg.reason.host})
+    vlm_from_env = os.getenv("VLM_MODEL_ID") is not None
+    reasoning_from_env = os.getenv("REASONING_MODEL_ID") is not None
+
+    info_text = f"""
+        🤖 VLM: Using **{cfg.vlm.model_id}** from **{cfg.vlm.provider}** (at {cfg.vlm.host}){'  🔒 *Preconfigured*' if vlm_from_env else ''}
+
+        🤖 Reasoning: Using **{cfg.reasoning.model_id}** from **{cfg.reasoning.provider}** (at {cfg.reasoning.host}){'  🔒 *Preconfigured*' if reasoning_from_env else ''}
         """
-    )
+    st.info(info_text)
 
     # Show selected language and whether overrides exist
     selected_lang = cfg.selected_language

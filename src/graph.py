@@ -1,23 +1,23 @@
-from typing import TypedDict, Any
-from langgraph.graph import StateGraph, START, END
 import traceback
+from typing import Any, TypedDict
+
+from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables.history import RunnableWithMessageHistory
+from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
-from langchain_core.runnables import RunnableConfig
-from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.runnables.history import RunnableWithMessageHistory
 
+from src import InputLike
 from src.config import AppConfig, ModelParams, app_config_from_dict, as_dict
 from src.input_processor import InputProcessor
-from src import InputLike
 from src.model_discovery import DiscoveredModel
-from src.prompts import get_prompt
 from src.output_processor import parse_vlm_sections
-
+from src.prompts import get_prompt
 
 # ---------------------------
 # Serializable graph state
@@ -150,9 +150,9 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
     app_cfg = app_config_from_dict(state["app_config"])
     reasoning_llm = ai_chat(
         app_cfg.available_models.find_model(
-            app_cfg.reason.provider, app_cfg.reason.host, app_cfg.reason.model_id
+            app_cfg.reasoning.provider, app_cfg.reasoning.host, app_cfg.reasoning.model_id
         ),
-        app_cfg.reason.params,
+        app_cfg.reasoning.params,
     )
     # Intentionally do NOT use history for the reasoning step to avoid resending images
 

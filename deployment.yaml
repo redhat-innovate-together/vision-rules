@@ -23,10 +23,40 @@ spec:
       containers:
         - name: vision-rules
           image: quay.io/<your-username>/vision-rules:latest # modify this
-          # NOTE: uv gives me error: failed to create directory `/.cache/uv`: Permission denied (os error 13)
-          #  now that container RUN command does not use uv, we don't need to override
-          ports:
-            - containerPort: 8501
+          env:
+            # Optional: Pre-configure VLM model (Vision Language Model)
+            # If not set, users can configure via UI
+            # - name: VLM_PROVIDER
+            #   value: "rhoai"
+            # - name: VLM_HOST
+            #   value: "vlm-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com"
+            # - name: VLM_MODEL_ID
+            #   value: "vlm-model-service"
+
+            # Optional: VLM API key/token (from Secret - recommended)
+            # - name: VLM_API_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: vision-rules-secrets
+            #       key: vlm-api-key
+            #       optional: true
+
+            # Optional: Pre-configure Reasoning model
+            # If not set, users can configure via UI
+            # - name: REASONING_PROVIDER
+            #   value: "rhoai"
+            # - name: REASONING_HOST
+            #   value: "reasoning-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com"
+            # - name: REASONING_MODEL_ID
+            #   value: "reasoning_model_service"
+
+            # Optional: Reasoning model API key/token (from Secret - recommended)
+            # - name: REASONING_API_KEY
+            #   valueFrom:
+            #     secretKeyRef:
+            #       name: vision-rules-secrets
+            #       key: reasoning-api-key
+            #       optional: true
 ---
 apiVersion: v1
 kind: Service
