@@ -26,3 +26,4 @@ data:
   # Optional: Additional settings
   # LOCAL_MODEL_SCAN: "false"  # Enable scanning localhost and local network for AI models
   # LLM_DEBUG: "false"  # Enable debug mode with detailed logging and streaming
+  # SEGMENT_SIZE: "512"  # Image segment size (0-2048, 0=no segmentation)

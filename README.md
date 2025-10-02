@@ -56,6 +56,7 @@ Application can be configured through following system variables:
 **Processing**:
 
 - `LLM_DEBUG` - If truthy (1, true, yes, on), enables debug mode with detailed logging and streaming (disabled by default)
+- `SEGMENT_SIZE` - Image segment size in pixels (0-2048, default: 512). Set to 0 to process original image without segmentation
 
 **Observability**:
 
@@ -103,7 +104,7 @@ The application will automatically discover available AI models from:
 
 ### 📄 Document Processing
 
-- **Image Segmentation**: Large images split into 512×512px overlapping segments for better VLM processing
+- **Configurable Image Segmentation**: Images can be split into overlapping segments (128-2048px, default: 512px) for better VLM processing, or processed without segmentation (segment_size=0)
 - **High-Quality PDF Rendering**: Uses PyMuPDF (fitz) at 288 DPI for sharp text extraction
 - **File Support**: PDF and PNG/JPEG/HEIF/HEIC image files
 - **Multi-Segment Processing**: Each segment processed independently, then merged intelligently
@@ -119,16 +120,21 @@ The application will automatically discover available AI models from:
 ### ⚙️ Advanced Configuration
 
 - **Model Parameters**: Adjustable temperature and max tokens
-- **Debug Mode**: Detailed logging and error information
+- **Segment Size**: Configurable via UI slider (0, 128-2048px in 128px increments)
+  - **0**: Process original image without resizing or segmentation
+  - **128-2048px**: Split images into overlapping segments of specified size
+- **Debug Mode**: Detailed logging and error information (enable via UI or LLM_DEBUG env var)
 - **Local Scan Toggle**: UI checkbox to enable/disable local model scanning
 - **SSL Support**: Custom CA certificates for enterprise deployments
 
 ### How It Works
 
 1. **Upload Document**: Support for PDF and image files
-2. **Automatic Segmentation**:
+2. **Configurable Segmentation**:
    - PDFs rendered at 288 DPI using PyMuPDF
-   - Large images split into 512×512px overlapping segments (50px overlap)
+   - Images can be split into overlapping segments (configurable size: 0, 128-2048px, default: 512px)
+   - **segment_size=0**: Process original image without resizing or segmentation
+   - **segment_size>0**: Resize so shorter side matches segment_size, split into overlapping segments (50px overlap)
    - Each segment processed independently for optimal VLM performance
 3. **LangGraph Processing**:
    - **Bootstrap**: Initialize session with system prompts
@@ -161,8 +167,8 @@ The application is built with a modular, event-driven architecture using LangGra
 The application uses LangGraph to create a structured workflow:
 
 1. **Bootstrap Node**: Initialize session and conversation history with system prompts
-2. **Prepare Input Node**: Split image into 512×512px overlapping segments (50px overlap)
-3. **Recognize Node** (loops): VLM extracts text from each segment with position hints
+2. **Prepare Input Node**: Split image into segments based on configured segment_size (or process original if segment_size=0)
+3. **Recognize Node** (loops): VLM extracts text from each segment (or full image) with position hints
    - First segment: "This is the first segment. Text at bottom may be incomplete."
    - Middle segments: "This is segment X/Y. Text at edges may be incomplete."
    - Last segment: "This is the last segment. Text at top may be incomplete."
