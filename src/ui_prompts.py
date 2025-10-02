@@ -24,7 +24,7 @@ language = st.selectbox(
 
 st.subheader("Edit prompt templates")
 st.caption(
-    "Templates must keep variable placeholders like {today}, {content}, {image_count}."
+    "Templates must keep variable placeholders like {today}, {content}, {segments}, {num_segments}, {segment_hint}, {current_segment}, {total_segments}."
 )
 
 default_lang_prompts: Dict[str, str] = DEFAULT_PROMPTS.get(language, {})

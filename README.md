@@ -20,13 +20,13 @@ modules/vision-rules/
 └── src/                        # Source code modules
     ├── __init__.py             # Package initialization and constants
     ├── graph.py                # LangGraph document processing workflow
-    ├── input_processor.py      # Input processing utilities (PDF pages merged to one image)
+    ├── input_processor.py      # Image segmentation and PDF rendering (PyMuPDF)
     ├── model_discovery.py      # AI model discovery and configuration
     ├── prompts.py              # Language-specific prompts
     ├── prompts.yaml            # Default prompt templates
-    ├── output_processor.py     # Helpers for parsing model outputs
-    ├── db.py                   # Lightweight blob store for files
+    ├── db.py                   # In-memory blob store for image segments
     ├── config.py               # App configuration
+    ├── st_cb.py                # Streamlit callback handlers with progress tracking
     ├── ui_chat.py              # Main chat interface
     ├── ui_configuration.py     # Settings and configuration UI
     └── ui_prompts.py           # Prompt editing UI
@@ -99,8 +99,10 @@ The application will automatically discover available AI models from:
 
 ### 📄 Document Processing
 
-- **Single Strategy**: Vision-Language Model (VLM) recognition followed by LLM analysis
-- **File Support**: PDF and PNG/JPEG/HEIF/HEIC image files (PDF pages are merged into one image)
+- **Image Segmentation**: Large images split into 512×512px overlapping segments for better VLM processing
+- **High-Quality PDF Rendering**: Uses PyMuPDF (fitz) at 288 DPI for sharp text extraction
+- **File Support**: PDF and PNG/JPEG/HEIF/HEIC image files
+- **Multi-Segment Processing**: Each segment processed independently, then merged intelligently
 - **LangGraph Workflow**: Structured processing pipeline with error handling and human review
 
 ### 💬 Chat Interface
@@ -119,13 +121,20 @@ The application will automatically discover available AI models from:
 
 ### How It Works
 
-1. **Upload Document**: Support for PDF and image files (PDF pages are merged vertically)
-2. **LangGraph Processing**:
-   - VLM Recognition: a VLM reads text from the image of the receipt
-   - LLM Analysis: a separate LLM analyzes the recognized content and returns findings
-   - Human review loop (optional)
-3. **Interactive Chat**: Ask questions about the processed document
-4. **Results**: Get structured analysis with metrics and conversation history
+1. **Upload Document**: Support for PDF and image files
+2. **Automatic Segmentation**:
+   - PDFs rendered at 288 DPI using PyMuPDF
+   - Large images split into 512×512px overlapping segments (50px overlap)
+   - Each segment processed independently for optimal VLM performance
+3. **LangGraph Processing**:
+   - **Bootstrap**: Initialize session with system prompts
+   - **Prepare Input**: Split image into segments if needed
+   - **Recognize**: VLM reads text from each segment (with position hints)
+   - **Analyze**: Merge recognition results from all segments into coherent content
+   - **Validate**: Reasoning LLM validates merged content against business rules
+   - **Human Review**: Optional feedback loop
+4. **Interactive Chat**: Ask questions about the processed document
+5. **Results**: Get validation with metrics, conversation history, and segment previews
 
 ## Architecture Overview
 
@@ -134,24 +143,31 @@ The application is built with a modular, event-driven architecture using LangGra
 ### Key Components
 
 - **`app.py`**: Main Streamlit application with navigation and session management
-- **`graph.py`**: LangGraph workflow: VLM recognition -> LLM analysis
+- **`graph.py`**: LangGraph workflow: bootstrap → prepare_input → recognize (loop) → analyze → validate
 - **`model_discovery.py`**: Automatic discovery of AI models across multiple providers
-- **`ui_chat.py`**: Main chat interface with file upload and conversation
+- **`ui_chat.py`**: Main chat interface with file upload, conversation, and segment display
 - **`ui_configuration.py`**: Settings page for model selection and configuration
-- **`input_processor.py`**: Input handling and file processing utilities (PDF page merge)
-- **`st_cb.py`**: Streamlit callback handlers for progress tracking
+- **`input_processor.py`**: Image segmentation and PDF rendering using PyMuPDF (fitz)
+- **`st_cb.py`**: Streamlit callback handlers with real-time progress tracking and timers
 - **`prompts.py`**: Language-specific prompts and templates
+- **`db.py`**: In-memory blob storage for image segments
 
 ### Processing Pipeline
 
 The application uses LangGraph to create a structured workflow:
 
-1. **Extract Node**: Document conversion using selected strategy
-2. **VLM Recognition Node**: Vision model processing (if applicable)
-3. **Analyze Node**: AI-powered document analysis
-4. **Auto Check Node**: Quality validation
-5. **Human Review Node**: Optional human intervention
-6. **Apply Feedback Node**: Final processing and output
+1. **Bootstrap Node**: Initialize session and conversation history with system prompts
+2. **Prepare Input Node**: Split image into 512×512px overlapping segments (50px overlap)
+3. **Recognize Node** (loops): VLM extracts text from each segment with position hints
+   - First segment: "This is the first segment. Text at bottom may be incomplete."
+   - Middle segments: "This is segment X/Y. Text at edges may be incomplete."
+   - Last segment: "This is the last segment. Text at top may be incomplete."
+4. **Analyze Node**: Merge recognition results from all segments into coherent content
+   - Removes duplicates at segment boundaries
+   - Creates unified receipt description
+5. **Validate Node**: Reasoning LLM validates merged content against business rules
+6. **Ask User Node**: Optional human review and feedback
+7. **Apply Feedback Node**: Final processing and output
 
 ## License
 
