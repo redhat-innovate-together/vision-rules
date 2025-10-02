@@ -13,7 +13,6 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
-from src import InputLike
 from src.config import AppConfig, ModelParams, app_config_from_dict, as_dict
 from src.input_processor import InputProcessor
 from src.model_discovery import DiscoveredModel
@@ -26,14 +25,14 @@ from src.prompts import get_prompt
 
 class GState(TypedDict, total=False):
     # inputs
-    input_uri: str  # base64 string
+    input_uri: str  # mem://file/{id}
 
     # configuration (JSON-serializable only)
     app_config: dict[str, Any]
     session_id: str
 
     # prepared inputs (image segments)
-    image_uris: list[str]  # list of base64 strings for each image segment
+    image_uris: list[str]  # list of mem://file/{id} for each image segment
     total_segments: int  # total number of image segments
     current_segment: int  # current segment being processed
 
@@ -124,9 +123,9 @@ async def prepare_input(state: GState, config: RunnableConfig) -> GState:
     sid = _get_session_id(config)
     input_uri = state["input_uri"]
 
-    # Split image into segments
+    # Split image into segments (render PDFs at 288 DPI for high quality)
     segment_uris = InputProcessor.to_image_segments(
-        input_uri, sid, scale=2.0, segment_size=512, overlap=50
+        input_uri, sid, scale=4.0, segment_size=512, overlap=50
     )
 
     return {
@@ -420,14 +419,14 @@ def create_document_processing_graph(
 
 
 async def invoke_graph(
-    uploaded_file: InputLike,
+    uploaded_file,  # Streamlit UploadedFile
     app_config: AppConfig,
     callables: list[Any],
     thread_id: str,
     checkpointer: BaseCheckpointSaver[str] = InMemorySaver(),
 ) -> dict[str, Any]:
 
-    # Persist input to blob store; returns mem://file/<id> (default) or db://file/<id>
+    # Persist input to in-memory blob store; returns mem://file/<id>
     input_uri = InputProcessor.persist_input(uploaded_file)
 
     initial_state: GState = {
