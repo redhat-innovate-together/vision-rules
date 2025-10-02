@@ -117,15 +117,18 @@ async def prepare_input(state: GState, config: RunnableConfig) -> GState:
     """
     Prepare input by splitting image into segments if needed.
 
-    Resizes image so shorter side is 512px and splits into overlapping
-    segments if wider side > 512px.
+    If segment_size is 0, processes the original image without segmentation.
+    Otherwise, resizes image so shorter side matches segment_size and splits into
+    overlapping segments if wider side exceeds segment_size.
     """
     sid = _get_session_id(config)
     input_uri = state["input_uri"]
+    app_cfg = app_config_from_dict(state["app_config"])
 
-    # Split image into segments (render PDFs at 288 DPI for high quality)
+    # Process input (renders PDFs, handles segmentation based on segment_size)
+    # If segment_size is 0, returns single image without resizing/segmentation
     segment_uris = InputProcessor.to_image_segments(
-        input_uri, sid, scale=4.0, segment_size=512, overlap=50
+        input_uri, sid, scale=4.0, segment_size=app_cfg.segment_size, overlap=50
     )
 
     return {
@@ -146,6 +149,7 @@ async def recognize(state: GState, config: RunnableConfig) -> GState:
     Recognize content from current image segment.
 
     Processes one segment at a time, stores results in arrays.
+    NOTE: Does not use history to avoid bloating context with intermediate segment data.
     """
     app_cfg = app_config_from_dict(state["app_config"])
     vlm_llm = ai_chat(
@@ -154,7 +158,6 @@ async def recognize(state: GState, config: RunnableConfig) -> GState:
         ),
         app_cfg.vlm.params,
     )
-    llm_with_hist = with_history(vlm_llm)
 
     # Get current segment info
     current_idx = state.get("current_segment", 0)
@@ -187,7 +190,10 @@ async def recognize(state: GState, config: RunnableConfig) -> GState:
             )
 
     vlm_prompt = get_prompt(
-        app_cfg, "recognize", language=app_cfg.selected_language, segment_hint=segment_hint
+        app_cfg,
+        "recognize",
+        language=app_cfg.selected_language,
+        segment_hint=segment_hint,
     )
 
     content: list[dict[str, Any]] = [{"type": "text", "text": vlm_prompt}]
@@ -197,7 +203,8 @@ async def recognize(state: GState, config: RunnableConfig) -> GState:
     )
 
     turn = HumanMessage(content=content)
-    msg = await llm_with_hist.ainvoke([turn], config=config)
+    # Use LLM directly without history to avoid bloating context with segment images
+    msg = await vlm_llm.ainvoke([turn], config=config)
     content_str = msg.content if isinstance(msg.content, str) else str(msg.content)
 
     # Append results to arrays
@@ -222,13 +229,20 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
 
     Takes multiple segment recognition results and merges them into
     a single coherent description.
+    NOTE: Adds the merged receipt to conversation history as AIMessage for downstream chat.
     """
     app_cfg = app_config_from_dict(state["app_config"])
     recognition = state.get("recognition", [])
 
     # If only one segment, pass through directly
     if len(recognition) == 1:
-        return {"receipt": recognition[0]}
+        merged_receipt = recognition[0]
+        # Add to history for conversation context (AI reporting what it extracted)
+        hist = get_session_history(config)
+        await hist.aadd_messages([
+            AIMessage(content=f"I've extracted this content from the receipt:\n\n{merged_receipt}"),
+        ])
+        return {"receipt": merged_receipt}
 
     # If multiple segments, use LLM to merge them intelligently
     if len(recognition) > 1:
@@ -271,10 +285,21 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
                 else str(response.content)
             )
 
+            # Add merged receipt to history for conversation context
+            hist = get_session_history(config)
+            await hist.aadd_messages([
+                AIMessage(content=f"I've extracted this content from the receipt:\n\n{merged_description}"),
+            ])
+
             return {"receipt": merged_description}
         except Exception as e:
             # Fallback: simple concatenation
             combined = "\n\n".join(recognition)
+            # Add to history even in fallback case
+            hist = get_session_history(config)
+            await hist.aadd_messages([
+                AIMessage(content=f"I've extracted this content from the receipt:\n\n{combined}"),
+            ])
             return {"receipt": combined}
 
     # Fallback for empty recognition
@@ -319,13 +344,12 @@ async def validate(state: GState, config: RunnableConfig) -> GState:
     ]
 
     try:
-        # Pass through config so callbacks receive streaming events during analysis
-        response = await reasoning_llm.ainvoke(messages, config=config)
-        analysis_result = (
-            response.content
-            if isinstance(response.content, str)
-            else str(response.content)
-        )
+        # Use astream for real-time token streaming (visible in debug/full mode)
+        analysis_result = ""
+        async for chunk in reasoning_llm.astream(messages, config=config):
+            content = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
+            analysis_result += content
+
         # Append the reasoning exchange to history for downstream steps
         hist = get_session_history(config)
         await hist.aadd_messages(

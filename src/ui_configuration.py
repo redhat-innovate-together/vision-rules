@@ -179,6 +179,13 @@ LOCAL_MODEL_SCAN = os.getenv("LOCAL_MODEL_SCAN", "").lower() in (
     "on",
 )
 
+LLM_DEBUG = os.getenv("LLM_DEBUG", "").lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
+
 cfg = get_config()
 enable_local_model_scan = st.checkbox(
     "🔍 Enable Local Network Scanning",
@@ -244,11 +251,23 @@ st.divider()
 debug_mode = st.checkbox(
     "Debug Mode",
     key="debug_mode",
-    value=cfg.debug_mode,
-    help="Enable tracing of requests and responses in Langfuse. You have to configure `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` in your environment as well.",
+    value=cfg.debug_mode or LLM_DEBUG,
+    help="Enable tracing of requests and responses in Langfuse. You have to configure `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` in your environment as well. Can also be enabled via LLM_DEBUG environment variable.",
 )
 
 sync_config("debug_mode", debug_mode)
+
+st.divider()
+
+segment_size = st.select_slider(
+    "📐 Segment Size",
+    options=[0, 128, 256, 384, 512, 640, 768, 896, 1024, 1152, 1280, 1408, 1536, 1664, 1792, 1920, 2048],
+    value=cfg.segment_size,
+    key="segment_size",
+    help="Image segment size in pixels. Set to 0 to process the original image without segmentation. Larger images are split into overlapping segments of this size for VLM processing. Larger segments capture more context but may slow processing.",
+)
+
+sync_config("segment_size", segment_size)
 
 if st.button("🔄 Refresh Available Models & Tools"):
     st.cache_resource.clear()

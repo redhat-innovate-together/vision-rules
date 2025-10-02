@@ -190,13 +190,14 @@ class InputProcessor:
         Convert uploaded file to image segment URIs.
 
         Handles PDF (renders pages and merges) and images (PNG, JPEG, HEIC).
-        Resizes so shorter side is segment_size, then splits if needed.
+        If segment_size is 0, returns original image without resizing or segmentation.
+        Otherwise, resizes so shorter side is segment_size, then splits if needed.
 
         Args:
             src_uri: Source file URI (mem://file/{id})
             session_id: Session ID for naming segments
             scale: PDF rendering scale - DPI = 72 * scale (default: 4.0 = 288 DPI)
-            segment_size: Target size for segments (default: 512)
+            segment_size: Target size for segments (0 = no segmentation, default: 512)
             overlap: Overlap between segments (default: 50)
 
         Returns:
@@ -246,6 +247,11 @@ class InputProcessor:
         else:
             # Handle image file
             image = Image.open(io.BytesIO(data)).convert("RGB")
+
+        # If segment_size is 0, skip resizing and segmentation
+        if segment_size == 0:
+            uri = InputProcessor._save_image_to_store(image, stem=f"full-{session_id}")
+            return [uri]
 
         # Resize so shorter side is segment_size
         resized = InputProcessor._resize_for_segments(image, segment_size)

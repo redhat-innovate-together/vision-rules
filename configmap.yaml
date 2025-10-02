@@ -16,9 +16,13 @@ data:
   # If not set, users can configure via the application UI
 
   # VLM_PROVIDER: "rhoai"
-  # VLM_HOST: "vlm-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com"
-  # VLM_MODEL_ID: "vlm-model-service"
+  # VLM_HOST: "litellm-litemaas.genai.svc.cluster.local"
+  # VLM_MODEL_ID: "gemma3-27b"
 
   # REASONING_PROVIDER: "rhoai"
-  # REASONING_HOST: "https://reasoning-model-service-genai25-deployments.apps.genai25-demo-pool-fh8b5.aws.rh-ods.com"
-  # REASONING_MODEL_ID: "reasoning-model-service"
+  # REASONING_HOST: "litellm-litemaas.genai.svc.cluster.local"
+  # REASONING_MODEL_ID: "gpt-oss"
+
+  # Optional: Additional settings
+  # LOCAL_MODEL_SCAN: "false"  # Enable scanning localhost and local network for AI models
+  # LLM_DEBUG: "false"  # Enable debug mode with detailed logging and streaming

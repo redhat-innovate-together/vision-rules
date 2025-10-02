@@ -98,8 +98,14 @@ def load_env_model_config() -> None:
 
 def init_session_state() -> None:
     """Initialize config-backed session state."""
-    get_config()  # ensure created
+    cfg = get_config()  # ensure created
     load_env_model_config()  # load model config from env vars if set
+
+    # Load LLM_DEBUG from environment if set
+    llm_debug = os.getenv("LLM_DEBUG", "").lower() in ("1", "true", "yes", "on")
+    if llm_debug:
+        cfg.debug_mode = True
+
     if "session_id" not in st.session_state:
         st.session_state["session_id"] = f"chat-{uuid.uuid4()}"
     if "messages" not in st.session_state:

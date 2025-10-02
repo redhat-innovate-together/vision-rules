@@ -53,6 +53,10 @@ Application can be configured through following system variables:
 - `MAAS_GEMINI_API_KEY` - A token to access Gemini API proxied by MaaS
 - `LOCAL_MODEL_SCAN` - If truthy (1, true, yes, on), enables scanning localhost and local network for AI models (disabled by default)
 
+**Processing**:
+
+- `LLM_DEBUG` - If truthy (1, true, yes, on), enables debug mode with detailed logging and streaming (disabled by default)
+
 **Observability**:
 
 - `LANGFUSE_HOST` - Langfuse Host

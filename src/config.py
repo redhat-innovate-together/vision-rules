@@ -35,6 +35,9 @@ class AppConfig:
     reasoning: ModelSelection = field(default_factory=ModelSelection)
     exclude_models: list[str] = field(default_factory=lambda: list(EXCLUDE_MODELS))
 
+    # processing configuration
+    segment_size: int = 512  # Image segment size in pixels (128-2048)
+
     # UI and prompts
     selected_language: str = "cz"
     custom_prompts: Dict[str, Dict[str, str]] = field(default_factory=dict)
@@ -202,6 +205,7 @@ def app_config_from_dict(data: dict[str, Any]) -> AppConfig:
     cfg = AppConfig()
     cfg.enable_local_model_scan = bool(data.get("enable_local_model_scan", False))
     cfg.debug_mode = bool(data.get("debug_mode", False))
+    cfg.segment_size = int(data.get("segment_size", cfg.segment_size))
     cfg.selected_language = str(data.get("selected_language", cfg.selected_language))
     cfg.custom_prompts = dict(data.get("custom_prompts", {}))
     cfg.exclude_models = list(data.get("exclude_models", cfg.exclude_models))

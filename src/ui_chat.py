@@ -208,6 +208,12 @@ with st.container(horizontal=True, horizontal_alignment="right"):
         # Remove the uploaded file widget state (don't set to None, delete the key)
         if "uploaded_file" in st.session_state:
             del st.session_state["uploaded_file"]
+        if "uploaded_file_name" in st.session_state:
+            del st.session_state["uploaded_file_name"]
+        if "uploaded_file_size" in st.session_state:
+            del st.session_state["uploaded_file_size"]
+        if "uploaded_file_object" in st.session_state:
+            del st.session_state["uploaded_file_object"]
         # Clear last processing results
         if "last_result" in st.session_state:
             del st.session_state["last_result"]
@@ -249,11 +255,23 @@ if has_configured_models():
         type=["pdf", "png", "heif", "heic"],
         key="uploaded_file",
     )
+
+    # Persist uploaded file info and actual file object in session state to survive page navigation
     if uploaded_file:
+        st.session_state["uploaded_file_name"] = uploaded_file.name
+        st.session_state["uploaded_file_size"] = uploaded_file.size
+        st.session_state["uploaded_file_object"] = uploaded_file
         st.info(f"Uploaded: {uploaded_file.name} ({uploaded_file.size} bytes)")
+    elif "uploaded_file_name" in st.session_state and "uploaded_file_size" in st.session_state:
+        # Show info about previously uploaded file (widget cleared after navigation)
+        st.info(f"Previously uploaded: {st.session_state['uploaded_file_name']} ({st.session_state['uploaded_file_size']} bytes)")
+        st.caption("ℹ️ File data is preserved. You can process it or upload a new file.")
+
+    # Determine which file to use: current upload or previously stored
+    file_to_process = uploaded_file or st.session_state.get("uploaded_file_object")
 
     # Process button
-    if st.button("Process file", type="primary") and uploaded_file is not None:
+    if st.button("Process file", type="primary") and file_to_process is not None:
 
         # Process the AI's response with high-level status updates
         processing_container = st.empty()
@@ -277,7 +295,7 @@ if has_configured_models():
                 # Process the document
                 result = asyncio.run(
                     invoke_graph(
-                        uploaded_file,
+                        file_to_process,
                         cfg,
                         callbacks,
                         thread_id=st.session_state["session_id"],
@@ -292,7 +310,7 @@ if has_configured_models():
 
                 # Store results in session state for persistence across reruns
                 st.session_state["last_result"] = result
-                st.session_state["last_filename"] = uploaded_file.name
+                st.session_state["last_filename"] = file_to_process.name
                 st.session_state["last_metrics"] = metrics
 
                 # Store analysis in session state for chat
