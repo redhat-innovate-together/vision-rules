@@ -1,15 +1,20 @@
 import asyncio
 import os
+import time
 import uuid
+import zipfile
+from io import BytesIO
 from typing import Optional
 
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 from langfuse import get_client
 from langfuse.langchain import CallbackHandler
+from PIL import Image
 
 from src.config import get_config, has_configured_models
 from src.graph import invoke_graph
+from src.input_processor import InputProcessor
 from src.st_cb import MetricsCallback, StreamlitCallbackHandler
 
 
@@ -54,86 +59,131 @@ def display_analysis_results(
     st.success("Receipt validation complete!")
 
     # Get results from the graph state
-    analysis = result.get("analysis", "")
-    description = result.get("description", "")
-    details = result.get("details", {})
-    analysis_complete = result.get("analysis_complete", False)
+    validation = result.get("validation", "")
+    receipt = result.get("receipt", "")
 
     # Display results in tabs
     if debug_mode:
         tab1, tab2, tab3, tab4 = st.tabs(
-            ["☑️ Validation", "🧾 Receipt Content", "䷦ Structured Content", "🔍 Debug"]
+            [
+                "☑️ Validation",
+                "🧾 Receipt Content",
+                "🖼️ Image Segments",
+                "🔍 Debug",
+            ]
         )
     else:
         tab1, tab2, tab3 = st.tabs(
-            ["☑️ Validation", "🧾 Receipt Content", "䷦ Structured Content"]
+            [
+                "☑️ Validation",
+                "🧾 Receipt Content",
+                "🖼️ Image Segments",
+            ]
         )
 
     with tab1:
         st.subheader("Receipt Validation")
-        if analysis_complete and analysis:
-            st.markdown(analysis)
-
-            # Download button for analysis
-            st.download_button(
-                label="Download Analysis",
-                data=analysis,
-                file_name=f"{filename.replace('.pdf', '')}-analysis.md",
-                mime="text/markdown",
-            )
+        if validation:
+            st.markdown(validation)
         else:
-            st.warning("Analysis not completed or unavailable")
+            st.warning("Validation not completed or unavailable")
 
     with tab2:
-        st.subheader(f"Content")
-        if description:
-            st.markdown(description)
+        st.subheader(f"Merged Receipt Content")
+        if receipt:
+            st.markdown(receipt)
+
+            # Show segment information
+            image_uris = result.get("image_uris", [])
+            if len(image_uris) > 1:
+                st.info(f"ℹ️ Content merged from {len(image_uris)} image segments")
         else:
             st.warning("No text was extracted from the receipt")
 
     with tab3:
-        st.subheader(f"Structured Content")
-        if details:
-            st.json(details)
+        st.subheader("Image Segments")
+        image_uris = result.get("image_uris", [])
+
+        if image_uris:
+            st.write(f"**Total segments:** {len(image_uris)}")
+
+            # Display each segment
+            for i, uri in enumerate(image_uris):
+                with st.expander(f"Segment {i+1}/{len(image_uris)}", expanded=(i == 0)):
+                    try:
+                        image_bytes = InputProcessor.uri_to_bytes(uri)
+
+                        # Display image
+                        st.image(image_bytes, caption=f"Segment {i+1}", width="stretch")
+
+                        # Download button
+                        st.download_button(
+                            label=f"📥 Download Segment {i+1}",
+                            data=image_bytes,
+                            file_name=f"{filename.rsplit('.', 1)[0]}_segment_{i+1}.png",
+                            mime="image/png",
+                            key=f"download_segment_{i}",
+                        )
+
+                        # Show recognition result for this segment
+                        recognition = result.get("recognition", [])
+                        if i < len(recognition):
+                            st.markdown("**Recognition result:**")
+                            st.text_area(
+                                "Text recognized from this segment",
+                                recognition[i],
+                                height=150,
+                                key=f"recognition_{i}",
+                                label_visibility="collapsed",
+                            )
+                    except Exception as e:
+                        st.error(f"Could not load segment {i+1}: {e}")
+
+            # Download all segments as zip
+            if len(image_uris) > 1:
+                try:
+                    zip_buffer = BytesIO()
+                    with zipfile.ZipFile(
+                        zip_buffer, "w", zipfile.ZIP_DEFLATED
+                    ) as zip_file:
+                        for i, uri in enumerate(image_uris):
+                            image_bytes = InputProcessor.uri_to_bytes(uri)
+                            zip_file.writestr(
+                                f"{filename.rsplit('.', 1)[0]}_segment_{i+1}.png",
+                                image_bytes,
+                            )
+
+                    st.download_button(
+                        label=f"📦 Download All {len(image_uris)} Segments (ZIP)",
+                        data=zip_buffer.getvalue(),
+                        file_name=f"{filename.rsplit('.', 1)[0]}_segments.zip",
+                        mime="application/zip",
+                        key="download_all_segments",
+                    )
+                except Exception as e:
+                    st.error(f"Could not create zip file: {e}")
         else:
-            st.warning("No structured content was extracted from the receipt")
+            st.info("No image segments available")
 
     # Debug tab (only shown when debug_mode is enabled)
     if debug_mode:
         with tab4:
             st.subheader("Debug Information")
 
-            # Show prompts used
-            if result.get("analysis_system_used"):
-                st.markdown("**System Prompt (analysis-system)**")
-                st.code(result["analysis_system_used"], language="markdown")
+            # Show segment processing details
+            st.markdown("**Segment Processing**")
+            total_segments = result.get("total_segments", 0)
+            current_segment = result.get("current_segment", 0)
+            st.write(f"Total segments: {total_segments}")
+            st.write(f"Processed segments: {current_segment}")
 
-            if result.get("analysis_prompt_used"):
-                st.markdown("**User Prompt (analysis)**")
-                st.code(result["analysis_prompt_used"], language="markdown")
-
-            # Download resized image sent to VLM
-            if result.get("image_uri"):
-                st.markdown("**Resized Image (sent to VLM)**")
-                from src.input_processor import InputProcessor
-
-                try:
-                    image_bytes = InputProcessor.uri_to_bytes(result["image_uri"])
-                    st.download_button(
-                        label="📥 Download Resized Image",
-                        data=image_bytes,
-                        file_name=f"{filename.rsplit('.', 1)[0]}_resized.png",
-                        mime="image/png",
-                        help="Download the actual image that was sent to the VLM (after resizing to max 2048px)",
-                        key="download_resized_image"
-                    )
-                    # Show image dimensions
-                    from PIL import Image
-                    import io
-                    img = Image.open(io.BytesIO(image_bytes))
-                    st.caption(f"Image dimensions: {img.width}x{img.height}px (max side: {max(img.width, img.height)}px)")
-                except Exception as e:
-                    st.error(f"Could not load resized image: {e}")
+            # Show raw recognition results
+            recognition = result.get("recognition", [])
+            if recognition:
+                st.markdown("**Raw Recognition Results (per segment)**")
+                for i, text in enumerate(recognition):
+                    with st.expander(f"Segment {i+1} Recognition"):
+                        st.code(text, language="markdown")
 
 
 @staticmethod
@@ -210,10 +260,9 @@ if has_configured_models():
         with processing_container.container():
             try:
                 # Create callback handlers - use 'full' mode in debug, 'minimal' otherwise
-                callback_mode = 'full' if cfg.debug_mode else 'minimal'
+                callback_mode = "full" if cfg.debug_mode else "minimal"
                 st_callback = StreamlitCallbackHandler(
-                    chat_container=st.container(),
-                    mode=callback_mode
+                    chat_container=st.container(), mode=callback_mode
                 )
                 metrics_callback = MetricsCallback()
                 callbacks = [st_callback, metrics_callback]
@@ -255,7 +304,6 @@ if has_configured_models():
                     st.session_state["messages"].append(analysis_msg)
 
                 # Wait briefly to show completion message, then clear and rerun
-                import time
                 time.sleep(1)
                 processing_container.empty()
 
@@ -272,7 +320,9 @@ if has_configured_models():
         metrics = st.session_state.get("last_metrics", {})
 
         # Display the analysis results with debug tab if debug mode is on
-        display_analysis_results(result, filename, processing_container=None, debug_mode=cfg.debug_mode)
+        display_analysis_results(
+            result, filename, processing_container=None, debug_mode=cfg.debug_mode
+        )
 
         # Display metrics information
         if metrics and metrics.get("metrics_summary"):

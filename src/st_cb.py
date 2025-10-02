@@ -27,8 +27,8 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
     Streamlit callback handler with configurable verbosity levels.
 
     Modes:
-    - 'minimal': Only high-level step indicators with timing (e.g., "Extracting with VLM... (2.3s)")
-    - 'full': Everything including streaming tokens and tool calls
+    - 'minimal': High-level step indicators with timing (e.g., "Extracting with VLM... (2.3s)")
+    - 'full': Same status messages as minimal, plus streaming tokens and tool calls
     """
 
     def __init__(
@@ -43,7 +43,6 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
         # Pre-create UI anchors in the main thread
         self.chat_container = chat_container or st.chat_message("assistant")
         with self.chat_container:
-            self._spinner_placeholder = st.empty()
             self._status_placeholder = st.empty()
             if mode == "full":
                 self._ai_placeholder = st.empty()
@@ -62,15 +61,6 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
                 add_script_run_ctx(ctx=self._ctx)
             except Exception:
                 pass
-
-    def _start_spinner(self):
-        self._ensure_ctx()
-        self._status = self._spinner_placeholder.status("Thinking...", expanded=False)
-
-    def stop_spinner(self, msg: str, state="complete"):
-        self._ensure_ctx()
-        if hasattr(self, "_status") and self._status:
-            self._status.update(label=f"{msg}", state=state)
 
     def update_status(self, message: str, start_timer: bool = True):
         """Update high-level status message with optional timing."""
@@ -96,7 +86,7 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
 
     def _refresh_status_with_timer(self):
         """Refresh the current status message with updated timer."""
-        if self.mode == "minimal" and self._current_step and self._phase_start_time:
+        if self._current_step and self._phase_start_time:
             elapsed = self._format_elapsed_time()
             self._status_placeholder.info(f"🔄 {self._current_step} ({elapsed})")
         elif self._current_step:
@@ -114,73 +104,81 @@ class StreamlitCallbackHandler(BaseCallbackHandler):
     ):
         """Track when graph nodes start."""
         self._ensure_ctx()
-        if self.mode == "full":
-            return
 
-        # With RunnableLambda wrapping, use the 'name' parameter from kwargs
-        # which contains the run_name set via with_config(run_name="...")
+        # Use the 'name' parameter which contains the node name from add_node()
         run_name = name or ""
 
         # Map node names to user-friendly messages
-        if "extract_vlm" in run_name:
-            self.update_status("Extracting content from image with VLM")
+        if "prepare_input" in run_name:
+            self.update_status("Preparing image segments")
+        elif "recognize" in run_name:
+            # Try to get segment info from inputs if available
+            segment_info = ""
+            if inputs and isinstance(inputs, dict):
+                current = inputs.get("current_segment", 0)
+                total = inputs.get("total_segments", 1)
+                if total > 1:
+                    segment_info = f" ({current + 1}/{total})"
+            self.update_status(f"Recognizing content from image{segment_info}")
         elif "analyze" in run_name:
-            self.update_status("Analyzing extracted content")
+            self.update_status("Merging recognized segments")
+        elif "validate" in run_name:
+            self.update_status("Validating against rules")
         elif "bootstrap" in run_name:
             self.update_status("Initializing session")
 
     def on_chain_end(self, outputs: dict[str, Any] = None, *_, **__):
         """Track when graph nodes complete."""
         # Refresh timer one last time for this phase
-        if self.mode == "minimal":
-            self._ensure_ctx()
-            self._refresh_status_with_timer()
+        self._ensure_ctx()
+        self._refresh_status_with_timer()
 
     # ---- LLM (AI) ----
     def on_llm_start(self, serialized=None, *_, **__):
         self._ensure_ctx()
-        if self.mode == "minimal":
-            # Update timer display on LLM start
-            self._refresh_status_with_timer()
-            return
+        # Update timer display on LLM start
+        self._refresh_status_with_timer()
 
-        # Mark that we should clear on the first new token
-        self._should_clear_buffer = True
-        self._start_spinner()
+        # Mark that we should clear on the first new token (for full mode)
+        if self.mode == "full":
+            self._should_clear_buffer = True
 
     def on_llm_new_token(self, token: str, *_, **__):
-        if self.mode == "minimal":
-            # Update timer periodically (every ~10 tokens to avoid too frequent updates)
-            if len(self._ai_buf) % 10 == 0:
-                self._ensure_ctx()
-                self._refresh_status_with_timer()
-            self._ai_buf.append(token)  # Still track for counting
-            return
-
         self._ensure_ctx()
-        # Clear buffer on first token of a new LLM call
-        if self._should_clear_buffer:
-            self._ai_buf = []
-            self._should_clear_buffer = False
 
+        # Track token in buffer
         self._ai_buf.append(token)
-        self._ai_placeholder.write("".join(self._ai_buf))
+
+        # Update timer periodically (every ~10 tokens to avoid too frequent updates)
+        if len(self._ai_buf) % 10 == 0:
+            self._refresh_status_with_timer()
+
+        # In full mode, also show streamed tokens
+        if self.mode == "full":
+            # Clear buffer on first token of a new LLM call
+            if self._should_clear_buffer:
+                self._ai_buf = []
+                self._ai_buf.append(token)
+                self._should_clear_buffer = False
+
+            self._ai_placeholder.write("".join(self._ai_buf))
 
     def on_llm_end(self, *_, **__):
-        if self.mode == "minimal":
-            # Final timer update when LLM completes
-            self._ensure_ctx()
-            self._refresh_status_with_timer()
-            return
-
         self._ensure_ctx()
-        self._ai_placeholder.write("".join(self._ai_buf))
+        # Final timer update when LLM completes
+        self._refresh_status_with_timer()
+
+        # In full mode, also display final buffer
+        if self.mode == "full":
+            self._ai_placeholder.write("".join(self._ai_buf))
 
     def on_llm_error(self, error: Exception, *_, **__):
         self._ensure_ctx()
-        if self.mode == "minimal":
-            self._status_placeholder.error(f"❌ Error: {str(error)}")
-        else:
+        # Show error in status for both modes
+        self._status_placeholder.error(f"❌ Error: {str(error)}")
+
+        # In full mode, also show in AI placeholder
+        if self.mode == "full":
             self._ai_placeholder.error(str(error))
 
     # ---- ChatModel (explicit hooks for ChatOpenAI et al.) ----

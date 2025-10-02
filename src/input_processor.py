@@ -174,38 +174,84 @@ class InputProcessor:
         return base64.b64encode(InputProcessor.uri_to_bytes(uri)).decode("utf-8")
 
     @staticmethod
-    def _resize_for_vlm(image: Image.Image, max_dimension: int = 2048) -> Image.Image:
+    def _resize_for_segments(image: Image.Image, target_size: int = 512) -> Image.Image:
         """
-        Resize image to optimal size for VLM processing.
-
-        Most VLMs work best with images where the longest side is 1024-2048 pixels.
-        Larger images get downsampled by the model, potentially losing important details
-        and causing hallucinations.
+        Resize image so the shorter side is exactly target_size pixels.
 
         Args:
             image: PIL Image to resize
-            max_dimension: Maximum size for longest side (default: 2048)
+            target_size: Target size for shorter side (default: 512)
 
         Returns:
-            Resized image if needed, original if already smaller
+            Resized image with shorter side = target_size
         """
         width, height = image.size
-        longest_side = max(width, height)
+        shorter_side = min(width, height)
 
-        # Only resize if image is larger than max_dimension
-        if longest_side <= max_dimension:
-            return image
+        # Calculate scale factor based on shorter side
+        scale_factor = target_size / shorter_side
 
-        # Calculate new dimensions maintaining aspect ratio
-        if width > height:
-            new_width = max_dimension
-            new_height = int(height * (max_dimension / width))
-        else:
-            new_height = max_dimension
-            new_width = int(width * (max_dimension / height))
+        new_width = int(width * scale_factor)
+        new_height = int(height * scale_factor)
 
-        # Use LANCZOS for high-quality downsampling (preserves text readability)
+        # Use LANCZOS for high-quality resampling
         return image.resize((new_width, new_height), Image.Resampling.LANCZOS)
+
+    @staticmethod
+    def _split_image_to_segments(
+        image: Image.Image, segment_size: int = 512, overlap: int = 50
+    ) -> list[Image.Image]:
+        """
+        Split image into segments if wider side > segment_size.
+
+        Args:
+            image: PIL Image to split (should already have shorter side = segment_size)
+            segment_size: Size of each segment (default: 512)
+            overlap: Overlap between segments in pixels (default: 50)
+
+        Returns:
+            List of image segments. If image fits in segment_size, returns [image]
+        """
+        width, height = image.size
+
+        # Determine which dimension needs splitting
+        if width <= segment_size and height <= segment_size:
+            return [image]
+
+        segments = []
+
+        if width > height:
+            # Split horizontally (wide image)
+            stride = segment_size - overlap
+            num_segments = (width - overlap + stride - 1) // stride
+
+            for i in range(num_segments):
+                left = i * stride
+                right = min(left + segment_size, width)
+
+                # Adjust left for last segment to ensure it's exactly segment_size wide
+                if right == width and right - left < segment_size:
+                    left = max(0, width - segment_size)
+
+                segment = image.crop((left, 0, right, height))
+                segments.append(segment)
+        else:
+            # Split vertically (tall image)
+            stride = segment_size - overlap
+            num_segments = (height - overlap + stride - 1) // stride
+
+            for i in range(num_segments):
+                top = i * stride
+                bottom = min(top + segment_size, height)
+
+                # Adjust top for last segment to ensure it's exactly segment_size tall
+                if bottom == height and bottom - top < segment_size:
+                    top = max(0, height - segment_size)
+
+                segment = image.crop((0, top, width, bottom))
+                segments.append(segment)
+
+        return segments
 
     @staticmethod
     def to_image(src: InputLike, scale: float = 1.5, max_dimension: int = 2048) -> Image.Image:
@@ -272,6 +318,71 @@ class InputProcessor:
         if not uri:
             raise RuntimeError("Failed to persist image to database")
         return uri
+
+    @staticmethod
+    def to_image_segments(
+        src: InputLike, session_id: str, *, scale: float = 1.5, segment_size: int = 512, overlap: int = 50
+    ) -> list[str]:
+        """
+        Convert input to multiple image segment URIs.
+
+        The image is resized so the shorter side is segment_size pixels.
+        If the wider side exceeds segment_size, the image is split into
+        overlapping segments.
+
+        Args:
+            src: Input source
+            session_id: Session identifier for naming
+            scale: PDF rendering scale (default: 1.5)
+            segment_size: Target size for segments (default: 512)
+            overlap: Overlap between segments in pixels (default: 50)
+
+        Returns:
+            List of database URIs for the image segments
+        """
+        # Convert to image (merged PDF pages if needed)
+        data, _ = InputProcessor._read_any(src)
+        if data.startswith(PDF_MAGIC):
+            # Render PDF pages
+            pdf = pypdfium2.PdfDocument(data)
+            pages: list[Image.Image] = [
+                page.render(scale=scale).to_pil().convert("RGB")
+                for page in tqdm(pdf, desc="Rendering PDF pages", unit="page")
+            ]
+            if not pages:
+                raise ValueError("PDF has no renderable pages")
+
+            # Merge all pages vertically
+            widths = [im.width for im in pages]
+            heights = [im.height for im in pages]
+            total_height = sum(heights)
+            max_width = max(widths)
+
+            merged = Image.new("RGB", (max_width, total_height), color=(255, 255, 255))
+            y_offset = 0
+            for im in pages:
+                x_offset = (max_width - im.width) // 2
+                merged.paste(im, (x_offset, y_offset))
+                y_offset += im.height
+
+            image = merged
+        else:
+            # Open image file
+            image = Image.open(io.BytesIO(data)).convert("RGB")
+
+        # Resize so shorter side is segment_size
+        resized = InputProcessor._resize_for_segments(image, segment_size)
+
+        # Split into segments if needed
+        segments = InputProcessor._split_image_to_segments(resized, segment_size, overlap)
+
+        # Save each segment to database
+        segment_uris = []
+        for i, segment in enumerate(segments):
+            uri = InputProcessor.save_image_to_db(segment, stem=f"seg-{session_id}-{i}")
+            segment_uris.append(uri)
+
+        return segment_uris
 
     @staticmethod
     def to_base64(

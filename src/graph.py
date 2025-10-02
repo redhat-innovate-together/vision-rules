@@ -1,3 +1,4 @@
+import json
 import traceback
 from typing import Any, TypedDict
 
@@ -16,7 +17,6 @@ from src import InputLike
 from src.config import AppConfig, ModelParams, app_config_from_dict, as_dict
 from src.input_processor import InputProcessor
 from src.model_discovery import DiscoveredModel
-from src.output_processor import parse_vlm_sections
 from src.prompts import get_prompt
 
 # ---------------------------
@@ -26,22 +26,25 @@ from src.prompts import get_prompt
 
 class GState(TypedDict, total=False):
     # inputs
-    input_uri: str  # db://file/<id>
+    input_uri: str  # base64 string
 
     # configuration (JSON-serializable only)
     app_config: dict[str, Any]
     session_id: str
 
-    # extraction
-    description: str
-    details: dict[str, Any]
-    image_uri: str
+    # prepared inputs (image segments)
+    image_uris: list[str]  # list of base64 strings for each image segment
+    total_segments: int  # total number of image segments
+    current_segment: int  # current segment being processed
 
-    # analysis
-    analysis: str
-    analysis_complete: bool
-    analysis_prompt_used: str
-    analysis_system_used: str
+    # recognition results (per segment)
+    recognition: list[str]  # raw text from each segment
+
+    # analysis (merged results)
+    receipt: str  # merged receipt content from all segments
+
+    # validation
+    validation: str
 
 
 # ---------------------------
@@ -107,12 +110,44 @@ async def bootstrap(state: GState, config: RunnableConfig) -> GState:
 
 
 # ---------------------------
-# Receipt extraction node
+# Prepare input node - split image into segments
 # ---------------------------
 
 
-async def extract_vlm(state: GState, config: RunnableConfig) -> GState:
+async def prepare_input(state: GState, config: RunnableConfig) -> GState:
+    """
+    Prepare input by splitting image into segments if needed.
+
+    Resizes image so shorter side is 512px and splits into overlapping
+    segments if wider side > 512px.
+    """
     sid = _get_session_id(config)
+    input_uri = state["input_uri"]
+
+    # Split image into segments
+    segment_uris = InputProcessor.to_image_segments(
+        input_uri, sid, scale=2.0, segment_size=512, overlap=50
+    )
+
+    return {
+        "image_uris": segment_uris,
+        "total_segments": len(segment_uris),
+        "current_segment": 0,
+        "recognition": [],
+    }
+
+
+# ---------------------------
+# Receipt recognition node - processes one segment at a time
+# ---------------------------
+
+
+async def recognize(state: GState, config: RunnableConfig) -> GState:
+    """
+    Recognize content from current image segment.
+
+    Processes one segment at a time, stores results in arrays.
+    """
     app_cfg = app_config_from_dict(state["app_config"])
     vlm_llm = ai_chat(
         app_cfg.available_models.find_model(
@@ -122,31 +157,137 @@ async def extract_vlm(state: GState, config: RunnableConfig) -> GState:
     )
     llm_with_hist = with_history(vlm_llm)
 
-    uri = InputProcessor.to_image_uri(state["input_uri"], sid, scale=2.0)
-    vlm_prompt = get_prompt(app_cfg, "vlm", language=app_cfg.selected_language)
+    # Get current segment info
+    current_idx = state.get("current_segment", 0)
+    total = state.get("total_segments", 1)
+    image_uris = state.get("image_uris", [])
+
+    if current_idx >= len(image_uris):
+        return {}  # No more segments to process
+
+    uri = image_uris[current_idx]
+
+    # Build prompt with segment position info
+    segment_hint = ""
+    if total > 1:
+        if current_idx == 0:
+            segment_hint = get_prompt(
+                app_cfg, "recognize-segment-first", language=app_cfg.selected_language
+            )
+        elif current_idx == total - 1:
+            segment_hint = get_prompt(
+                app_cfg, "recognize-segment-last", language=app_cfg.selected_language
+            )
+        else:
+            segment_hint = get_prompt(
+                app_cfg,
+                "recognize-segment-middle",
+                language=app_cfg.selected_language,
+                current_segment=current_idx + 1,
+                total_segments=total,
+            )
+
+    vlm_prompt = get_prompt(
+        app_cfg, "recognize", language=app_cfg.selected_language, segment_hint=segment_hint
+    )
+
     content: list[dict[str, Any]] = [{"type": "text", "text": vlm_prompt}]
-    if uri:
-        b64 = InputProcessor.uri_to_base64(uri)
-        content.append(
-            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}
-        )
+    b64 = InputProcessor.uri_to_base64(uri)
+    content.append(
+        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}
+    )
+
     turn = HumanMessage(content=content)
     msg = await llm_with_hist.ainvoke([turn], config=config)
     content_str = msg.content if isinstance(msg.content, str) else str(msg.content)
-    description_text, details = parse_vlm_sections(content_str)
 
-    result: GState = {"description": description_text, "image_uri": uri}
-    if details is not None:
-        result["details"] = details
-    return result
+    # Append results to arrays
+    recognition = state.get("recognition", [])
+    recognition.append(content_str)
+
+    # Update current segment counter
+    return {
+        "recognition": recognition,
+        "current_segment": current_idx + 1,
+    }
 
 
 # ---------------------------
-# Analysis node
+# Analysis node - merge recognition results from segments
 # ---------------------------
 
 
 async def analyze(state: GState, config: RunnableConfig) -> GState:
+    """
+    Analyze and merge recognition results from all segments.
+
+    Takes multiple segment recognition results and merges them into
+    a single coherent description.
+    """
+    app_cfg = app_config_from_dict(state["app_config"])
+    recognition = state.get("recognition", [])
+
+    # If only one segment, pass through directly
+    if len(recognition) == 1:
+        return {"receipt": recognition[0]}
+
+    # If multiple segments, use LLM to merge them intelligently
+    if len(recognition) > 1:
+        reasoning_llm = ai_chat(
+            app_cfg.available_models.find_model(
+                app_cfg.reasoning.provider,
+                app_cfg.reasoning.host,
+                app_cfg.reasoning.model_id,
+            ),
+            app_cfg.reasoning.params,
+        )
+
+        # Build content from all segments
+        segments_text = ""
+        for i, text in enumerate(recognition):
+            segments_text += f"\n\n--- Segment {i+1}/{len(recognition)} ---\n{text}"
+
+        # Get merge prompts
+        merge_system = get_prompt(
+            app_cfg, "analyze-system", language=app_cfg.selected_language
+        )
+        merge_prompt = get_prompt(
+            app_cfg,
+            "analyze",
+            language=app_cfg.selected_language,
+            segments=segments_text,
+            num_segments=len(recognition),
+        )
+
+        messages = [
+            SystemMessage(content=merge_system),
+            HumanMessage(content=merge_prompt),
+        ]
+
+        try:
+            response = await reasoning_llm.ainvoke(messages, config=config)
+            merged_description = (
+                response.content
+                if isinstance(response.content, str)
+                else str(response.content)
+            )
+
+            return {"receipt": merged_description}
+        except Exception as e:
+            # Fallback: simple concatenation
+            combined = "\n\n".join(recognition)
+            return {"receipt": combined}
+
+    # Fallback for empty recognition
+    return {"receipt": ""}
+
+
+# ---------------------------
+# Validation node
+# ---------------------------
+
+
+async def validate(state: GState, config: RunnableConfig) -> GState:
     app_cfg = app_config_from_dict(state["app_config"])
     reasoning_llm = ai_chat(
         app_cfg.available_models.find_model(
@@ -158,21 +299,11 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
     )
     # Intentionally do NOT use history for the reasoning step to avoid resending images
 
-    description = state.get("description", "")
-    details = state.get("details")
+    receipt = state.get("receipt", "")
 
-    if description:
-        content = description
-        if details:
-            try:
-                # append compact JSON block for structured details
-                import json as _json
-
-                content = f"{content}\n\n<details>\n{_json.dumps(details, ensure_ascii=False)}\n</details>"
-            except Exception:
-                pass
+    if receipt:
         analysis_prompt = get_prompt(
-            app_cfg, "analysis", language=app_cfg.selected_language, content=content
+            app_cfg, "validate", language=app_cfg.selected_language, content=receipt
         )
     else:
         analysis_prompt = (
@@ -181,7 +312,7 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
         )
 
     analysis_system = get_prompt(
-        app_cfg, "analysis-system", language=app_cfg.selected_language
+        app_cfg, "validate-system", language=app_cfg.selected_language
     )
     messages = [
         SystemMessage(content=analysis_system),
@@ -202,10 +333,7 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
             [HumanMessage(content=analysis_prompt), AIMessage(content=analysis_result)]
         )
         return {
-            "analysis": analysis_result,
-            "analysis_complete": True,
-            "analysis_prompt_used": analysis_prompt,
-            "analysis_system_used": analysis_system,
+            "validation": analysis_result,
         }
     except Exception as e:
         # Return concise message by default; include traceback when debug_mode is enabled
@@ -214,7 +342,7 @@ async def analyze(state: GState, config: RunnableConfig) -> GState:
             message = f"Analysis failed: {e.__class__.__name__}: {e}\n\n<debug>\n{debug_details}\n</debug>"
         else:
             message = f"Analysis failed. {str(e)}."
-        return {"analysis": message, "analysis_complete": False}
+        return {"validation": message}
 
 
 # ---------------------------
@@ -233,6 +361,21 @@ async def apply_feedback(state: GState, config: RunnableConfig) -> GState:
 # ---------------------------
 
 
+def should_continue_recognition(state: GState) -> str:
+    """
+    Routing function to determine if more segments need recognition.
+
+    Returns "recognize" if there are more segments, "analyze" if all done.
+    """
+    current = state.get("current_segment", 0)
+    total = state.get("total_segments", 1)
+
+    if current < total:
+        return "recognize"
+    else:
+        return "analyze"
+
+
 def create_document_processing_graph(
     checkpointer: BaseCheckpointSaver[str],
 ) -> CompiledStateGraph[GState, None, GState, GState]:
@@ -240,16 +383,31 @@ def create_document_processing_graph(
 
     # nodes
     g.add_node("bootstrap", bootstrap)
-    g.add_node("extract_vlm", extract_vlm)
+    g.add_node("prepare_input", prepare_input)
+    g.add_node("recognize", recognize)
     g.add_node("analyze", analyze)
+    g.add_node("validate", validate)
     g.add_node("ask_user", ask_user)
     g.add_node("apply_feedback", apply_feedback)
 
     # flow
     g.add_edge(START, "bootstrap")
-    g.add_edge("bootstrap", "extract_vlm")
-    g.add_edge("extract_vlm", "analyze")
-    g.add_edge("analyze", "ask_user")
+    g.add_edge("bootstrap", "prepare_input")
+
+    # Loop through all segments
+    g.add_conditional_edges(
+        "prepare_input",
+        should_continue_recognition,
+        {"recognize": "recognize", "analyze": "analyze"},
+    )
+    g.add_conditional_edges(
+        "recognize",
+        should_continue_recognition,
+        {"recognize": "recognize", "analyze": "analyze"},
+    )
+
+    g.add_edge("analyze", "validate")
+    g.add_edge("validate", "ask_user")
     g.add_edge("ask_user", "apply_feedback")
     g.add_edge("apply_feedback", END)
 

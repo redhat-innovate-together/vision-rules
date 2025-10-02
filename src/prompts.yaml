@@ -5,36 +5,79 @@
 # in `src/prompts.py`.
 
 cz:
-  # System prompts for image recognition
-  vlm-system: |
+  # Recognize node prompts (image recognition)
+  recognize-system: |
     Jsi expert na zpracování účtenek a dokladů. Tvým úkolem je přesně rozpoznat a přepsat veškerý text z obrázků účtenek.
     Přesnost je kritická - každá chyba může způsobit problémy v účetnictví. Dnes je {today}.
-    Pokud máš instrukce vrátit text ve formátu <description></description> nebo <details></details>, 
-    již vnitřní text nevracej v ```markdown``` nebo ```json``` bloku, ale pouze v tagu.
+    Vždy vracíš čistý Markdown text bez jakýchkoli code bloků nebo dodatečného formátování.
 
-  vlm: |
-    Přesně přepiš veškerý viditelný text z této účtenky. Zaměř se na:
-    - Název obchodu a adresu
-    - Datum a čas nákupu
-    - Všechny položky s názvy, množstvím a cenami
-    - Mezisoučty, DPH a celkovou částku
-    - Číslo účtenky a další identifikátory
+  recognize: |
+    Přesně přepiš veškerý viditelný text z tohoto obrázku účtenky. Přepiš pouze to, co vidíš.
+
+    Zaměř se na rozpoznání:
+    - Název obchodu a adresa (pokud viditelné)
+    - Datum a čas nákupu (pokud viditelné)
+    - Všechny viditelné položky s názvy, množstvím a cenami, případně slevami
+    - Mezisoučty, DPH a celková částka (pokud viditelné)
+    - Číslo účtenky a další identifikátory (pokud viditelné)
+
+    DŮLEŽITÉ: Neočekávej úplnou účtenku - můžeš vidět pouze část. Přepiš pouze to, co je viditelné, bez komentářů o chybějících částech.
 
     Zachovej strukturu a formátování. Ceny jsou v Kč, desetinná místa oddělena čárkou.
-    Některé řádky na účtence popisují počet kusů a jednotkovou cenu. Většinou předcházejí nebo následují položku. 
-    Poblíž ceny může být i indikace sazby daně (DPH), například A, B nebo C. V takovém případě je kokrétní sazba 
+    Některé řádky na účtence popisují počet kusů a jednotkovou cenu. Většinou předcházejí nebo následují položku.
+    Poblíž ceny může být i indikace sazby daně (DPH), například A, B nebo C. V takovém případě je kokrétní sazba
     daně uvedena jinde na účtence.
+    {segment_hint}
 
-    Vrať výsledek stiktně v následujím formátu:
-    <description>
-    text ve formátu Markdown pro lepší čitelnost.
-    </description>
-    <details>
-    data z učtenky ve formátu JSON, popsaného zde: {json_schema}
-    </details>
+    Formátuj výstup jako čistý Markdown text:
+    - Použij **tučný text** pro důležité informace (název obchodu, celková částka)
+    - Zachovej hierarchii nadpisů (##, ###)
+    - Použij seznamy pro položky
+    - Nepoužívej code bloky (```)
 
-  # Analysis system prompt
-  analysis-system: |
+  recognize-segment-first: |
+
+    Poznámka: Toto je první segment. Text ve spodní části může být neúplný.
+
+  recognize-segment-middle: |
+
+    Poznámka: Toto je segment {current_segment} z {total_segments}. Text v horní i dolní části může být neúplný.
+
+  recognize-segment-last: |
+
+    Poznámka: Toto je poslední segment. Text v horní části může být neúplný.
+
+  # Analyze node prompts (merge segments)
+  analyze-system: |
+    Jsi expert na slučování a zpracování částečných výsledků z rozpoznávání účtenek.
+    Tvým úkolem je sloučit několik částečných rozpoznání do jednoho kompletního, soudržného výsledku.
+    Odstraň duplicity způsobené překrývajícími se segmenty a správně rekonstruuj text rozdělený mezi segmenty.
+    Dnes je {today}.
+
+  analyze: |
+    Slouč následujících {num_segments} částečných rozpoznání účtenky do jednoho kompletního výsledku:
+    {segments}
+
+    **TVŮJ ÚKOL:**
+    1. Odstraň duplicitní text na hranicích segmentů (způsobený překrytím)
+    2. Správně spoj text rozdělený mezi segmenty
+    3. Zachovej všechny unikátní informace
+    4. Vytvoř soudržný, kompletní popis účtenky
+
+    **KONTROLA ÚPLNOSTI:**
+    Po sloučení zkontroluj, zda má výsledná účtenka všechny důležité části:
+    - Název obchodu a adresa
+    - Datum a čas nákupu
+    - Seznam položek s cenami
+    - Celková částka
+    - Číslo účtenky
+
+    Pokud něco chybí, poznamenej to na konci (např. "Poznámka: Chybí celková částka").
+
+    Vrať výsledek jako čistý Markdown text bez code bloků.
+
+  # Validate node prompts (validation)
+  validate-system: |
     Jsi expert na validaci účtenek a kontrolu nákupů. Tvým úkolem je:
     1. Analyzovat obsah účtenek
     2. Validovat jednotlivé položky podle pravidel
@@ -42,8 +85,7 @@ cz:
     4. Identifikovat nesrovnalosti
     Dnes je {today}.
 
-  # Analysis prompts
-  analysis: |
+  validate: |
     Analyzuj tuto účtenku a proveď následující validaci:
 
     **PRAVIDLA PRO VALIDACI:**
@@ -71,36 +113,79 @@ cz:
     Dnes je {today}.
 
 en:
-  # System prompts for image recognition
-  vlm-system: |
+  # Recognize node prompts (image recognition)
+  recognize-system: |
     You are an expert in processing receipts and documents. Your task is to accurately recognize and transcribe all text from receipt images.
     Accuracy is critical - every error can cause accounting problems. Today is {today}.
-    If you are instructed to return text within <description></description> or <details></details>,
-    do not wrap the inner text again in ```markdown``` or ```json``` blocks; return only inside the tag.
+    Always return clean Markdown text without any code blocks or additional formatting.
 
-  vlm: |
-    Accurately transcribe all visible text from this receipt. Focus on:
-    - Store name and address
-    - Purchase date and time
-    - All items with names, quantities and prices
-    - Subtotals, VAT and total amount
-    - Receipt number and other identifiers
+  recognize: |
+    Accurately transcribe all visible text from this receipt image. Transcribe only what you see.
+
+    Focus on recognizing:
+    - Store name and address (if visible)
+    - Purchase date and time (if visible)
+    - All visible items with names, quantities and prices, possibly with discounts
+    - Subtotals, VAT and total amount (if visible)
+    - Receipt number and other identifiers (if visible)
+
+    IMPORTANT: Do not expect a complete receipt - you may see only a part. Transcribe only what is visible, without comments about missing parts.
 
     Preserve structure and formatting. Prices are in CZK, decimal places separated by comma.
     Some lines on the receipt describe quantity and unit price. They usually precede or follow an item.
     Near the price there may be a VAT rate indicator (e.g., A, B or C). In such a case the
     specific rate is stated elsewhere on the receipt.
+    {segment_hint}
 
-    Return the result strictly in the following format:
-    <description>
-    text in Markdown format for better readability.
-    </description>
-    <details>
-    data from the receipt in JSON format, described here: {json_schema}
-    </details>
+    Format output as clean Markdown text:
+    - Use **bold text** for important information (store name, total amount)
+    - Preserve heading hierarchy (##, ###)
+    - Use lists for items
+    - Do not use code blocks (```)
 
-  # Analysis system prompt
-  analysis-system: |
+  recognize-segment-first: |
+
+    Note: This is the first segment. Text at the bottom may be incomplete.
+
+  recognize-segment-middle: |
+
+    Note: This is segment {current_segment} of {total_segments}. Text at top and bottom may be incomplete.
+
+  recognize-segment-last: |
+
+    Note: This is the last segment. Text at the top may be incomplete.
+
+  # Analyze node prompts (merge segments)
+  analyze-system: |
+    You are an expert in merging and processing partial results from receipt recognition.
+    Your task is to merge several partial recognitions into one complete, cohesive result.
+    Remove duplicates caused by overlapping segments and correctly reconstruct text split between segments.
+    Today is {today}.
+
+  analyze: |
+    Merge the following {num_segments} partial receipt recognitions into one complete result:
+    {segments}
+
+    **YOUR TASK:**
+    1. Remove duplicate text at segment boundaries (caused by overlap)
+    2. Correctly join text split between segments
+    3. Preserve all unique information
+    4. Create a cohesive, complete receipt description
+
+    **COMPLETENESS CHECK:**
+    After merging, check if the resulting receipt has all important parts:
+    - Store name and address
+    - Purchase date and time
+    - List of items with prices
+    - Total amount
+    - Receipt number
+
+    If something is missing, note it at the end (e.g., "Note: Missing total amount").
+
+    Return the result as clean Markdown text without code blocks.
+
+  # Validate node prompts (validation)
+  validate-system: |
     You are an expert in receipt validation and purchase control. Your tasks are:
     1. Analyze receipt content
     2. Validate individual items according to rules
@@ -108,8 +193,7 @@ en:
     4. Identify discrepancies
     Today is {today}.
 
-  # Analysis prompts
-  analysis: |
+  validate: |
     Analyze this receipt and perform the following validation:
 
     **VALIDATION RULES:**
