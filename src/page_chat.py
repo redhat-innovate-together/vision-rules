@@ -31,13 +31,38 @@ st.markdown(
 )
 
 if has_configured_models():
-    vlm_from_env = os.getenv("VLM_MODEL_ID") is not None
-    reasoning_from_env = os.getenv("REASONING_MODEL_ID") is not None
+    # Show indicators for configuration source
+    vlm_env_provider = os.getenv("VLM_PROVIDER")
+    vlm_env_host = os.getenv("VLM_HOST")
+    vlm_env_model = os.getenv("VLM_MODEL_ID")
+    reasoning_env_provider = os.getenv("REASONING_PROVIDER")
+    reasoning_env_host = os.getenv("REASONING_HOST")
+    reasoning_env_model = os.getenv("REASONING_MODEL_ID")
+
+    vlm_preconfigured = (
+        vlm_env_provider == cfg.vlm.provider
+        and vlm_env_host == cfg.vlm.host
+        and vlm_env_model == cfg.vlm.model_id
+        and vlm_env_model is not None
+    )
+    reasoning_preconfigured = (
+        reasoning_env_provider == cfg.reasoning.provider
+        and reasoning_env_host == cfg.reasoning.host
+        and reasoning_env_model == cfg.reasoning.model_id
+        and reasoning_env_model is not None
+    )
+
+    def _source_badge(preconfigured: bool, provider: str | None) -> str:
+        if preconfigured:
+            return "  🔒 *Preconfigured*"
+        if provider == "manual":
+            return "  ✍️ *Manual*"
+        return ""
 
     info_text = f"""
-        🤖 VLM: Using **{cfg.vlm.model_id}** from **{cfg.vlm.provider}** (at {cfg.vlm.host}){'  🔒 *Preconfigured*' if vlm_from_env else ''}
+        🤖 VLM: Using **{cfg.vlm.model_id}** from **{cfg.vlm.provider}** (at {cfg.vlm.host}){_source_badge(vlm_preconfigured, cfg.vlm.provider)}
 
-        🤖 Reasoning: Using **{cfg.reasoning.model_id}** from **{cfg.reasoning.provider}** (at {cfg.reasoning.host}){'  🔒 *Preconfigured*' if reasoning_from_env else ''}
+        🤖 Reasoning: Using **{cfg.reasoning.model_id}** from **{cfg.reasoning.provider}** (at {cfg.reasoning.host}){_source_badge(reasoning_preconfigured, cfg.reasoning.provider)}
         """
     st.info(info_text)
 
@@ -91,7 +116,9 @@ if has_configured_models():
             except Exception as e:
                 error_msg = f"Error: {str(e)}"
                 show_error(error_msg, e)
-                st.session_state[SessionKeys.MESSAGES].append(AIMessage(content=error_msg))
+                st.session_state[SessionKeys.MESSAGES].append(
+                    AIMessage(content=error_msg)
+                )
 
     # Display last processing results
     if SessionKeys.LAST_RESULT in st.session_state:

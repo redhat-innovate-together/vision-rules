@@ -19,13 +19,8 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "<unknown>")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "<unknown>")
 MAAS_GEMINI_API_KEY = os.getenv("MAAS_GEMINI_API_KEY", "<unknown>")
 
-
 # Known external endpoints to check (localhost will be auto-discovered)
 KNOWN_AI_ENDPOINTS = [
-    "https://vlm-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com",
-    "https://reasoning-model-service-genai25-deployments.apps.brno-hack2-pool-x8mqv.aws.rh-ods.com",
-    "https://reasoning-model-service-genai25-deployments.apps.genai25-demo-pool-fh8b5.aws.rh-ods.com",
-    "https://vlm-model-service-genai25-deployments.apps.genai25-demo-pool-fh8b5.aws.rh-ods.com",
     "https://api.openai.com",
     "https://generativelanguage.googleapis.com",
 ]
@@ -320,11 +315,7 @@ def guess_api_key(provider: str, host: str) -> str:
         return "N/A"
 
     if provider == "gemini":
-        value = (
-            os.environ.get("GEMINI_API_KEY", "")
-            if "google" in host
-            else os.environ.get("MAAS_GEMINI_API_KEY", "")
-        )
+        value = GEMINI_API_KEY if "google" in host else MAAS_GEMINI_API_KEY
     else:
         value = os.environ.get(f"{provider.upper()}_API_KEY", "")
 
@@ -333,9 +324,7 @@ def guess_api_key(provider: str, host: str) -> str:
 
 def openai_api_base_url(provider: str, endpoint: str) -> str:
     """Get formatted base URL for provider."""
-    if provider == "openai":
-        return f"{endpoint}/v1"
-    elif provider == "gemini":
+    if provider == "gemini":
         return f"{endpoint}/v1beta/openai"
     else:
         return f"{endpoint}/v1"

@@ -132,21 +132,39 @@ def sync_config(field: str, value: Any) -> None:
 def has_configured_models() -> bool:
     """Check if there are configured models."""
     cfg = get_config()
-    return (
-        cfg.available_models is not None
-        and cfg.vlm.provider is not None
+    # Basic presence of required fields for both models
+    vlm_present = (
+        cfg.vlm.provider is not None
         and cfg.vlm.host is not None
         and cfg.vlm.model_id is not None
-        and cfg.reasoning.provider is not None
+    )
+    reasoning_present = (
+        cfg.reasoning.provider is not None
         and cfg.reasoning.host is not None
         and cfg.reasoning.model_id is not None
-        and cfg.available_models.find_model(
-            cfg.vlm.provider, cfg.vlm.host, cfg.vlm.model_id
-        )
-        and cfg.available_models.find_model(
-            cfg.reasoning.provider, cfg.reasoning.host, cfg.reasoning.model_id
-        )
     )
+
+    if not (vlm_present and reasoning_present):
+        return False
+
+    # For non-manual providers, verify the selection exists in discovered models (if available)
+    if cfg.vlm.provider != "manual":
+        if cfg.available_models is None:
+            return False
+        if not cfg.available_models.find_model(
+            cfg.vlm.provider, cfg.vlm.host, cfg.vlm.model_id
+        ):
+            return False
+
+    if cfg.reasoning.provider != "manual":
+        if cfg.available_models is None:
+            return False
+        if not cfg.available_models.find_model(
+            cfg.reasoning.provider, cfg.reasoning.host, cfg.reasoning.model_id
+        ):
+            return False
+
+    return True
 
 
 def as_dict(config: AppConfig) -> dict[str, Any]:

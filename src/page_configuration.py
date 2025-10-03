@@ -4,7 +4,6 @@ import streamlit as st
 
 from src.config import get_config, sync_config
 from src.core_app import get_available_models
-from src.model_discovery import DiscoveryResult
 from src.ui_model_selector import render_model_selector
 
 
@@ -42,8 +41,6 @@ def remove_model_from_exclude(index: int) -> None:
     exclude_models = cfg.exclude_models
     if 0 <= index < len(exclude_models):
         exclude_models.pop(index)
-
-
 
 
 st.title("Settings")
@@ -139,7 +136,25 @@ st.divider()
 
 segment_size = st.select_slider(
     "📐 Segment Size",
-    options=[0, 128, 256, 384, 512, 640, 768, 896, 1024, 1152, 1280, 1408, 1536, 1664, 1792, 1920, 2048],
+    options=[
+        0,
+        128,
+        256,
+        384,
+        512,
+        640,
+        768,
+        896,
+        1024,
+        1152,
+        1280,
+        1408,
+        1536,
+        1664,
+        1792,
+        1920,
+        2048,
+    ],
     value=cfg.segment_size,
     key="segment_size",
     help="Image segment size in pixels. Set to 0 to process the original image without segmentation. Larger images are split into overlapping segments of this size for VLM processing. Larger segments capture more context but may slow processing.",
