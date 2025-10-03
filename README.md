@@ -3,35 +3,6 @@
 An application that parses receipts provided either as PDF or PNG files and gives checks the content
 according to the rules defined in natural language.
 
-## Project Structure
-
-```
-modules/vision-rules/
-├── app.py                      # Main application entry point
-├── requirements.txt            # Python dependencies
-├── Containerfile               # Container configuration
-├── setup_ssl.sh                # SSL setup script for MaaS
-├── README.md                   # This file
-├── modelcar-setup/             # Model container setup
-│   ├── Containerfile           # Model container build file
-│   ├── Containerfile.local     # Model container build file for already downloaded models
-│   ├── download_model.py       # Model download utility
-│   └── README.md               # Setup instructions
-└── src/                        # Source code modules
-    ├── __init__.py             # Package initialization and constants
-    ├── graph.py                # LangGraph document processing workflow
-    ├── input_processor.py      # Image segmentation and PDF rendering (PyMuPDF)
-    ├── model_discovery.py      # AI model discovery and configuration
-    ├── prompts.py              # Language-specific prompts
-    ├── prompts.yaml            # Default prompt templates
-    ├── db.py                   # In-memory blob store for image segments
-    ├── config.py               # App configuration
-    ├── st_cb.py                # Streamlit callback handlers with progress tracking
-    ├── ui_chat.py              # Main chat interface
-    ├── ui_configuration.py     # Settings and configuration UI
-    └── ui_prompts.py           # Prompt editing UI
-```
-
 ## Installation
 
 1. **Install dependencies:**
@@ -95,39 +66,7 @@ The application will automatically discover available AI models from:
 
 ## Features
 
-### 🤖 Multi-Model Support
-
-- **Automatic Model Discovery**: Automatically discovers AI models from various providers
-- **Multiple Providers**: OpenAI, Gemini, local models (Ollama, MLX), and more
-- **Local Network Scanning**: Optional scanning of local network for AI models with UI toggle
-- **Flexible Configuration**: Environment variables or UI-based configuration
-
-### 📄 Document Processing
-
-- **Configurable Image Segmentation**: Images can be split into overlapping segments (128-2048px, default: 512px) for better VLM processing, or processed without segmentation (segment_size=0)
-- **High-Quality PDF Rendering**: Uses PyMuPDF (fitz) at 288 DPI for sharp text extraction
-- **File Support**: PDF and PNG/JPEG/HEIF/HEIC image files
-- **Multi-Segment Processing**: Each segment processed independently, then merged intelligently
-- **LangGraph Workflow**: Structured processing pipeline with error handling and human review
-
-### 💬 Chat Interface
-
-- **Interactive Chat**: Ask questions about processed documents
-- **Streaming Responses**: Real-time AI responses with progress indicators
-- **Session Management**: Multiple conversation threads
-- **Metrics Tracking**: Processing time and token usage statistics
-
-### ⚙️ Advanced Configuration
-
-- **Model Parameters**: Adjustable temperature and max tokens
-- **Segment Size**: Configurable via UI slider (0, 128-2048px in 128px increments)
-  - **0**: Process original image without resizing or segmentation
-  - **128-2048px**: Split images into overlapping segments of specified size
-- **Debug Mode**: Detailed logging and error information (enable via UI or LLM_DEBUG env var)
-- **Local Scan Toggle**: UI checkbox to enable/disable local model scanning
-- **SSL Support**: Custom CA certificates for enterprise deployments
-
-### How It Works
+## How It Works
 
 1. **Upload Document**: Support for PDF and image files
 2. **Configurable Segmentation**:
