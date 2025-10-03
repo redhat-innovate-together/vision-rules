@@ -10,10 +10,11 @@ import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 from langfuse import get_client
 from langfuse.langchain import CallbackHandler
-from PIL import Image
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.types import Command
 
 from src.config import get_config, has_configured_models
-from src.graph import invoke_graph
+from src.graph import create_document_processing_graph, invoke_graph
 from src.input_processor import InputProcessor
 from src.st_cb import MetricsCallback, StreamlitCallbackHandler
 
@@ -221,6 +222,12 @@ with st.container(horizontal=True, horizontal_alignment="right"):
             del st.session_state["last_filename"]
         if "last_metrics" in st.session_state:
             del st.session_state["last_metrics"]
+        # Clear chat messages
+        if "chat_messages" in st.session_state:
+            del st.session_state["chat_messages"]
+        # Clear checkpointer to start fresh
+        if "checkpointer" in st.session_state:
+            del st.session_state["checkpointer"]
         st.rerun()
 
 cfg = get_config()
@@ -262,9 +269,14 @@ if has_configured_models():
         st.session_state["uploaded_file_size"] = uploaded_file.size
         st.session_state["uploaded_file_object"] = uploaded_file
         st.info(f"Uploaded: {uploaded_file.name} ({uploaded_file.size} bytes)")
-    elif "uploaded_file_name" in st.session_state and "uploaded_file_size" in st.session_state:
+    elif (
+        "uploaded_file_name" in st.session_state
+        and "uploaded_file_size" in st.session_state
+    ):
         # Show info about previously uploaded file (widget cleared after navigation)
-        st.info(f"Previously uploaded: {st.session_state['uploaded_file_name']} ({st.session_state['uploaded_file_size']} bytes)")
+        st.info(
+            f"Previously uploaded: {st.session_state['uploaded_file_name']} ({st.session_state['uploaded_file_size']} bytes)"
+        )
         st.caption("ℹ️ File data is preserved. You can process it or upload a new file.")
 
     # Determine which file to use: current upload or previously stored
@@ -292,6 +304,12 @@ if has_configured_models():
                 # Show initial progress
                 st_callback.update_status("Starting document processing")
 
+                # Initialize or reuse checkpointer for this session
+                if "checkpointer" not in st.session_state:
+                    st.session_state["checkpointer"] = MemorySaver()
+
+                checkpointer = st.session_state["checkpointer"]
+
                 # Process the document
                 result = asyncio.run(
                     invoke_graph(
@@ -299,6 +317,7 @@ if has_configured_models():
                         cfg,
                         callbacks,
                         thread_id=st.session_state["session_id"],
+                        checkpointer=checkpointer,
                     )
                 )
 
@@ -345,6 +364,96 @@ if has_configured_models():
         # Display metrics information
         if metrics and metrics.get("metrics_summary"):
             st.caption(metrics.get("metrics_summary"))
+
+        # Chat interface - ask questions about the processed receipt
+        st.markdown("---")
+        st.subheader("💬 Ask Questions")
+        st.caption("Ask clarifying questions about the validated receipt")
+
+        # Initialize chat messages for this session
+        if "chat_messages" not in st.session_state:
+            st.session_state["chat_messages"] = []
+
+        # Display chat history
+        for msg in st.session_state["chat_messages"]:
+            display_message(msg)
+
+        # Chat input
+        if user_question := st.chat_input(
+            "Ask about this receipt...", key="chat_input"
+        ):
+            # Add user message to display
+            user_msg = HumanMessage(content=user_question)
+            st.session_state["chat_messages"].append(user_msg)
+
+            # Show user message immediately
+            with st.chat_message("user"):
+                st.write(user_question)
+
+            # Process question through graph
+            with st.chat_message("assistant"):
+                response_container = st.empty()
+                metrics_container = st.empty()
+
+                try:
+                    # Get checkpointer from session
+                    checkpointer = st.session_state.get("checkpointer")
+                    if not checkpointer:
+                        st.error(
+                            "Session checkpointer not found. Please process a file first."
+                        )
+                    else:
+                        # Create graph with checkpointer
+                        graph = create_document_processing_graph(checkpointer)
+
+                        # Create callbacks for this chat turn
+                        chat_callback = StreamlitCallbackHandler(
+                            chat_container=response_container, mode="minimal"
+                        )
+                        chat_metrics = MetricsCallback()
+
+                        config_update = {
+                            "configurable": {
+                                "thread_id": st.session_state["session_id"]
+                            },
+                            "callbacks": [chat_callback, chat_metrics],
+                        }
+
+                        # Resume graph from interrupt with user's question
+                        async def process_chat():
+                            response_text = ""
+                            async for event in graph.astream(
+                                Command(resume=user_question),
+                                config=config_update,
+                                stream_mode="updates",
+                            ):
+                                # Update UI as chunks arrive
+                                if "apply_feedback" in event:
+                                    response_text = event["apply_feedback"].get(
+                                        "chat_response", ""
+                                    )
+                                    if response_text:
+                                        response_container.markdown(response_text)
+                            return response_text
+
+                        response_text = asyncio.run(process_chat())
+
+                        # Show metrics for this chat turn
+                        turn_metrics = chat_metrics.get_metrics()
+                        if turn_metrics.get("metrics_summary"):
+                            metrics_container.caption(turn_metrics["metrics_summary"])
+
+                        # Add assistant response to chat history
+                        ai_msg = AIMessage(content=response_text)
+                        ai_msg.metrics = turn_metrics
+                        st.session_state["chat_messages"].append(ai_msg)
+
+                except Exception as e:
+                    st.error(f"Chat error: {str(e)}")
+                    if cfg.debug_mode:
+                        st.exception(e)
+
+            st.rerun()
 
 
 else:

@@ -8,10 +8,10 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import interrupt
+from langgraph.types import Command, interrupt
 
 from src.config import AppConfig, ModelParams, app_config_from_dict, as_dict
 from src.input_processor import InputProcessor
@@ -44,6 +44,11 @@ class GState(TypedDict, total=False):
 
     # validation
     validation: str
+
+    # chat interaction
+    user_question: str | None  # Current user question (None on first run)
+    chat_response: str  # LLM response to question
+    continue_chat: bool  # Whether to continue chat loop
 
 
 # ---------------------------
@@ -372,11 +377,68 @@ async def validate(state: GState, config: RunnableConfig) -> GState:
 # User interactions nodes
 # ---------------------------
 async def ask_user(state: GState, config: RunnableConfig) -> GState:
-    return {}
+    """
+    Interrupt to wait for user question.
+    On first run (after validation), interrupts with empty question.
+    On subsequent runs, processes the user's question.
+    """
+    # Interrupt and wait for user input
+    user_question = interrupt(
+        value={
+            "type": "awaiting_question",
+            "receipt": state.get("receipt", ""),
+            "validation": state.get("validation", ""),
+        }
+    )
+
+    return {"user_question": user_question}
 
 
 async def apply_feedback(state: GState, config: RunnableConfig) -> GState:
-    return {}
+    """
+    Answer user's question using reasoning model with conversation history.
+    Streams response for real-time display and includes metrics tracking.
+    """
+    app_cfg = app_config_from_dict(state["app_config"])
+    user_question = state.get("user_question")
+
+    if not user_question or user_question.strip() == "":
+        # No question, end the conversation
+        return {"continue_chat": False}
+
+    # Get reasoning model
+    reasoning_llm = ai_chat(
+        app_cfg.available_models.find_model(
+            app_cfg.reasoning.provider,
+            app_cfg.reasoning.host,
+            app_cfg.reasoning.model_id,
+        ),
+        app_cfg.reasoning.params,
+    )
+
+    # Use conversation history (already has receipt content from analyze node)
+    hist = get_session_history(config)
+
+    # Add user question to history
+    await hist.aadd_messages([HumanMessage(content=user_question)])
+
+    # Build messages from history
+    messages = hist.messages
+
+    # Stream response with history context
+    response_text = ""
+    async for chunk in reasoning_llm.astream(messages, config=config):
+        content = chunk.content if isinstance(chunk.content, str) else str(chunk.content)
+        response_text += content
+
+    # Add response to history
+    await hist.aadd_messages([AIMessage(content=response_text)])
+
+    # Continue chat loop (will go back to ask_user)
+    return {
+        "chat_response": response_text,
+        "continue_chat": True,
+    }
 
 
 # ---------------------------
@@ -397,6 +459,17 @@ def should_continue_recognition(state: GState) -> str:
         return "recognize"
     else:
         return "analyze"
+
+
+def should_continue_chat(state: GState) -> str:
+    """
+    Route back to ask_user for another question or END.
+
+    Returns "ask_user" to continue chat loop, END to finish.
+    """
+    if state.get("continue_chat", False):
+        return "ask_user"
+    return END
 
 
 def create_document_processing_graph(
@@ -432,7 +505,11 @@ def create_document_processing_graph(
     g.add_edge("analyze", "validate")
     g.add_edge("validate", "ask_user")
     g.add_edge("ask_user", "apply_feedback")
-    g.add_edge("apply_feedback", END)
+    g.add_conditional_edges(
+        "apply_feedback",
+        should_continue_chat,
+        {"ask_user": "ask_user", END: END},
+    )
 
     return g.compile(checkpointer=checkpointer)
 
@@ -447,7 +524,7 @@ async def invoke_graph(
     app_config: AppConfig,
     callables: list[Any],
     thread_id: str,
-    checkpointer: BaseCheckpointSaver[str] = InMemorySaver(),
+    checkpointer: BaseCheckpointSaver[str],
 ) -> dict[str, Any]:
 
     # Persist input to in-memory blob store; returns mem://file/<id>
