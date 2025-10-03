@@ -55,6 +55,18 @@ spec:
                   name: vision-rules-secrets
                   key: reasoning-api-key
                   optional: true
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vision-rules-secrets
+                  key: openai-api-key
+                  optional: true
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vision-rules-secrets
+                  key: gemini-api-key
+                  optional: true
             # SSL/TLS Certificate Configuration
             - name: REQUESTS_CA_BUNDLE
               value: "/etc/ssl/certs/ca-bundle.crt"
