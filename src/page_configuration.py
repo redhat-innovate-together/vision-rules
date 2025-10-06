@@ -4,6 +4,7 @@ import streamlit as st
 
 from src.config import get_config, sync_config
 from src.core_app import get_available_models
+from src.model_discovery import KNOWN_AI_ENDPOINTS
 from src.ui_model_selector import render_model_selector
 
 
@@ -62,15 +63,6 @@ LLM_DEBUG = os.getenv("LLM_DEBUG", "").lower() in (
 )
 
 cfg = get_config()
-enable_local_model_scan = st.checkbox(
-    "🔍 Enable Local Network Scanning",
-    key="enable_local_model_scan",
-    value=cfg.enable_local_model_scan or LOCAL_MODEL_SCAN,
-    help="Enable scanning local network and localhost for AI models. When disabled (default), only known external endpoints will be checked.",
-)
-if enable_local_model_scan != cfg.enable_local_model_scan:
-    sync_config("enable_local_model_scan", enable_local_model_scan)
-    on_local_scan_change()
 
 # Discover available models (cached, minimal loading indicator)
 if not cfg.available_models:
@@ -80,34 +72,6 @@ if not cfg.available_models:
         cfg.available_models = get_available_models(enable_local_scan=enable_local)
 
 if cfg.available_models:
-
-    exclude_models = cfg.exclude_models
-
-    st.markdown("**Excluded models:**")
-    col1, col2 = st.columns([1, 5])
-    with col1:
-        col1.text_input(
-            label="Add new",
-            key="new_model_to_exclude",
-            help="Add a model name substring to exclude it",
-            on_change=add_model_to_exclude,
-            placeholder="Type and press Enter",
-        )
-
-    with col2:
-        # Display excluded models with remove buttons
-        if exclude_models:
-            with st.container(horizontal=True):
-                for i, m in enumerate(exclude_models):
-                    st.button(
-                        f"✕ {m}",
-                        key=f"del_{i}",
-                        on_click=remove_model_from_exclude,
-                        type="tertiary",
-                        args=(i,),
-                    )
-
-    st.divider()
 
     left_col, right_col = st.columns(2)
     with left_col:
@@ -161,6 +125,61 @@ segment_size = st.select_slider(
 )
 
 sync_config("segment_size", segment_size)
+
+st.divider()
+
+# Advanced Discovery Settings Section
+st.subheader("🔍 Advanced Discovery Settings")
+
+st.markdown("**Known AI Endpoints:**")
+st.caption("These external endpoints are checked for AI models during discovery:")
+for endpoint in KNOWN_AI_ENDPOINTS:
+    st.markdown(f"- `{endpoint}`")
+
+st.markdown("")
+
+enable_local_model_scan = st.checkbox(
+    "🔍 Enable Local Network Scanning",
+    key="enable_local_model_scan",
+    value=cfg.enable_local_model_scan or LOCAL_MODEL_SCAN,
+    help="Enable scanning local network and localhost for AI models (Ollama, MLX). When disabled (default), only known external endpoints above will be checked.",
+)
+if enable_local_model_scan != cfg.enable_local_model_scan:
+    sync_config("enable_local_model_scan", enable_local_model_scan)
+    on_local_scan_change()
+
+st.markdown("")
+st.markdown("**Excluded Models:**")
+st.caption("Add model name substrings to exclude them from discovery results:")
+
+exclude_models = cfg.exclude_models
+
+col1, col2 = st.columns([1, 5])
+with col1:
+    col1.text_input(
+        label="Add new",
+        key="new_model_to_exclude",
+        help="Add a model name substring to exclude it",
+        on_change=add_model_to_exclude,
+        placeholder="Type and press Enter",
+    )
+
+with col2:
+    # Display excluded models with remove buttons
+    if exclude_models:
+        with st.container(horizontal=True):
+            for i, m in enumerate(exclude_models):
+                st.button(
+                    f"✕ {m}",
+                    key=f"del_{i}",
+                    on_click=remove_model_from_exclude,
+                    type="tertiary",
+                    args=(i,),
+                )
+    else:
+        st.caption("No models excluded. Default exclusions apply automatically.")
+
+st.divider()
 
 if st.button("🔄 Refresh Available Models & Tools"):
     st.cache_resource.clear()

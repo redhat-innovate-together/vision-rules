@@ -6,7 +6,7 @@ import streamlit as st
 
 from src.config import get_config, sync_config
 from src.core_app import register_model_config
-from src.model_discovery import DiscoveryResult, guess_api_key
+from src.model_discovery import DiscoveryResult, guess_api_key, test_model_connection
 
 
 def render_model_selector(
@@ -114,6 +114,16 @@ def render_model_selector(
 
         if host and model:
             st.caption(f"✓ Manual configuration: {model} on {host}")
+
+            # Test Connection button
+            with st.container(horizontal_alignment="center"):
+                if st.button("🔌 Test Connection", key=f"{model_type}.test_connection"):
+                    with st.spinner("Testing connection..."):
+                        success, message = test_model_connection(host, model, api_key)
+                        if success:
+                            st.success(message)
+                        else:
+                            st.error(message)
         else:
             st.caption("⚠️ Please fill in both Host and Model ID")
 

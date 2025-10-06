@@ -240,6 +240,85 @@ def check_models_endpoint(base_url: str) -> Optional[list[dict]]:
     return None
 
 
+def test_model_connection(
+    host: str, model_id: str, api_key: str = ""
+) -> tuple[bool, str]:
+    """Test connection to model endpoint and verify model exists.
+
+    Args:
+        host: API host (e.g., "api.openai.com", "localhost:11434")
+        model_id: Model identifier to verify
+        api_key: Optional API key for authentication
+
+    Returns:
+        Tuple of (success: bool, message: str)
+    """
+    if not host or not model_id:
+        return False, "Please provide both Host and Model ID"
+
+    # Build endpoint URL
+    if not host.startswith(("http://", "https://")):
+        # Try HTTPS first for external hosts, HTTP for localhost
+        protocol = "http" if "localhost" in host or "127.0.0.1" in host else "https"
+        base_url = f"{protocol}://{host}"
+    else:
+        base_url = host
+
+    # Guess provider and construct OpenAPI base URL
+    provider = guess_provider(base_url, None)
+
+    # Use provided API key or guess from provider
+    token = api_key if api_key else guess_api_key(provider, host)
+
+    url = openai_api_base_url(provider, base_url)
+
+    headers = {}
+    if token and token != "N/A":
+        headers["Authorization"] = f"Bearer {token}"
+
+    try:
+        response = requests.get(f"{url}/models", headers=headers, timeout=5)
+        response.raise_for_status()
+
+        data = response.json()
+
+        # Extract models list
+        if "data" in data:
+            models = data["data"]
+        elif isinstance(data, list):
+            models = data
+        else:
+            models = [data]
+
+        # Check if model_id exists in the list
+        model_ids = [m.get("id", m.get("model")) for m in models if isinstance(m, dict)]
+
+        if model_id in model_ids:
+            return True, f"✅ Model '{model_id}' found on {host}"
+        else:
+            available = ", ".join(model_ids[:5])
+            if len(model_ids) > 5:
+                available += f"... ({len(model_ids)} total)"
+            return (
+                False,
+                f"❌ Model '{model_id}' not found. Available models: {available}",
+            )
+
+    except requests.exceptions.Timeout:
+        return False, f"❌ Connection timeout to {host}"
+    except requests.exceptions.ConnectionError:
+        return False, f"❌ Cannot connect to {host}. Check host address and network."
+    except requests.exceptions.HTTPError as e:
+        if e.response.status_code == 401:
+            return False, "❌ Authentication failed. Check your API key."
+        elif e.response.status_code == 404:
+            return False, f"❌ Endpoint not found at {url}. Verify the host address."
+        else:
+            return False, f"❌ HTTP error {e.response.status_code}: {e.response.reason}"
+    except Exception as e:
+        return False, f"❌ Error: {str(e)}"
+
+
 def discover_models(
     verbose: bool = True, enable_local_scan: Optional[bool] = None
 ) -> DiscoveryResult:
