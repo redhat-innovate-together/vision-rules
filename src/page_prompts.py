@@ -10,6 +10,30 @@ st.title("Prompts & Language")
 
 lang_names = {"cz": "Czech", "en": "English"}
 
+# Handle reset flag before any widgets are created
+if st.session_state.get("_reset_prompts_flag"):
+    reset_lang = st.session_state.get("_reset_prompts_lang")
+    if reset_lang:
+        # Reset custom prompts in config
+        cfg = get_config()
+        curr = cfg.custom_prompts
+        if reset_lang in curr:
+            curr.pop(reset_lang)
+            cfg.custom_prompts = curr
+
+        # Reset session state values for text areas
+        default_lang_prompts = DEFAULT_PROMPTS.get(reset_lang, {})
+        for key in default_lang_prompts.keys():
+            session_key = f"ta_{reset_lang}_{key}"
+            if session_key in st.session_state:
+                del st.session_state[session_key]
+
+    # Clear flags
+    del st.session_state["_reset_prompts_flag"]
+    if "_reset_prompts_lang" in st.session_state:
+        del st.session_state["_reset_prompts_lang"]
+    st.rerun()
+
 cfg = get_config()
 language = st.selectbox(
     "Select language:",
@@ -35,6 +59,31 @@ def missing_vars(default_text: str, new_text: str) -> list[str]:
     req = set(pattern.findall(default_text))
     got = set(pattern.findall(new_text))
     return sorted(list(req - got))
+
+
+def estimate_text_area_height(
+    text: str,
+    *,
+    min_height_px: int = 200,
+    max_height_px: int = 600,
+    chars_per_line: int = 92,
+    line_height_px: int = 22,
+) -> int:
+    """Estimate a sensible height for a Streamlit text_area based on content.
+
+    Counts visual lines by wrapping long lines to `chars_per_line` and multiplies
+    by `line_height_px`, clamped between `min_height_px` and `max_height_px`.
+    """
+    logical_lines: list[str] = text.splitlines() or [""]
+    wrapped_lines: int = 0
+    for line in logical_lines:
+        length: int = len(line)
+        visual_lines: int = max(1, (length + chars_per_line - 1) // chars_per_line)
+        wrapped_lines += visual_lines
+
+    buffered_lines: int = wrapped_lines + 1
+    estimated_height: int = buffered_lines * line_height_px
+    return max(min_height_px, min(max_height_px, estimated_height))
 
 
 def validate_and_save_prompts(current_language: str) -> None:
@@ -84,11 +133,17 @@ else:
     for (prompt_key, _), tab in zip(editable_prompts.items(), tabs):
         with tab:
             st.write(f"Template key: `{prompt_key}`")
+            # Compute dynamic height based on current session value
+            session_key = f"ta_{language}_{prompt_key}"
+            current_value: str = st.session_state.get(
+                session_key, editable_prompts[prompt_key]
+            )
+            dynamic_height: int = estimate_text_area_height(current_value)
             value = st.text_area(
                 label=f"{prompt_key}",
                 value=editable_prompts[prompt_key],
-                height=220,
-                key=f"ta_{language}_{prompt_key}",
+                height=dynamic_height,
+                key=session_key,
                 on_change=lambda: validate_and_save_prompts(language),
             )
 
@@ -101,18 +156,15 @@ else:
 
     # Show overall status
     if validation_issues:
-        st.error(f"⚠️ {len(validation_issues)} prompt(s) have validation issues. Fix missing variables to enable auto-save.")
+        st.error(
+            f"⚠️ {len(validation_issues)} prompt(s) have validation issues. Fix missing variables to enable auto-save."
+        )
     else:
         st.success("✓ All prompts valid. Changes saved automatically.")
 
     # Reset button
     if st.button("Reset to defaults", type="secondary"):
-        cfg = get_config()
-        curr = cfg.custom_prompts
-        if language in curr:
-            curr.pop(language)
-            cfg.custom_prompts = curr
-        # Also reset text areas immediately
-        for key in default_lang_prompts.keys():
-            st.session_state[f"ta_{language}_{key}"] = default_lang_prompts[key]
+        # Set flag to trigger reset on next rerun
+        st.session_state["_reset_prompts_flag"] = True
+        st.session_state["_reset_prompts_lang"] = language
         st.rerun()
