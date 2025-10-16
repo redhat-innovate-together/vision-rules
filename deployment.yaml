@@ -32,7 +32,7 @@ spec:
     spec:
       containers:
         - name: vision-rules
-          image: quay.io/dprod/vision-rules:latest
+          image: quay.io/genai25-demo/vision-rules:latest
           ports:
             - containerPort: 8501
               name: http
