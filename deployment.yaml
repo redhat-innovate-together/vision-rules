@@ -68,15 +68,7 @@ spec:
                   key: gemini-api-key
                   optional: true
             # SSL/TLS Certificate Configuration
-            - name: REQUESTS_CA_BUNDLE
-              value: "/etc/ssl/certs/ca-bundle.crt"
-            - name: SSL_CERT_FILE
-              value: "/etc/ssl/certs/ca-bundle.crt"
-          # Mount custom CA certificate bundle
-          volumeMounts:
-            - name: ca-bundle
-              mountPath: /etc/ssl/certs
-              readOnly: true
+            #- name: REQUESTS_CA_BUNDLE
           resources:
             requests:
               memory: "512Mi"
@@ -84,12 +76,3 @@ spec:
             limits:
               memory: "2Gi"
               cpu: "2000m"
-      # Volume for custom CA certificates
-      volumes:
-        - name: ca-bundle
-          configMap:
-            name: ca-bundle
-            optional: true
-            items:
-              - key: ca-bundle.crt
-                path: ca-bundle.crt
