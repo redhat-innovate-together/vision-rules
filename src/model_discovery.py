@@ -405,8 +405,10 @@ def openai_api_base_url(provider: str, endpoint: str) -> str:
     """Get formatted base URL for provider."""
     if provider == "gemini":
         return f"{endpoint}/v1beta/openai"
-    else:
-        return f"{endpoint}/v1"
+    # Add "/v1" only if not already present at the end of the endpoint
+    if endpoint.rstrip("/").endswith("/v1"):
+        return endpoint
+    return f"{endpoint.rstrip('/')}/v1"
 
 
 def print_models_yaml(results: DiscoveryResult):
