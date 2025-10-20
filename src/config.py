@@ -209,7 +209,6 @@ def model_from_dict(data: dict[str, Any]) -> DiscoveredModel:
         host=data.get("host"),
         model_id=data.get("model_id"),
         provider=data.get("provider"),
-        endpoint=data.get("endpoint"),
         openai_api_base_url=data.get("openai_api_base_url"),
     )
 

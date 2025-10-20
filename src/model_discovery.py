@@ -51,13 +51,11 @@ class DiscoveredModel:
         host: Hostname with optional port where the model is served.
         model_id: Identifier of the model as reported by the endpoint.
         provider: Logical provider label (e.g., "openai", "gemini", "ollama").
-        endpoint: Base endpoint URL that returned the model.
     """
 
     host: str
     model_id: str
     provider: str
-    endpoint: str
     openai_api_base_url: str
 
 
@@ -377,7 +375,6 @@ def discover_models(
                         host=f"{host}:{port}" if port else host,
                         model_id=model_id,
                         provider=provider,
-                        endpoint=endpoint,
                         openai_api_base_url=openai_api_base_url(provider, endpoint),
                     )
                 )

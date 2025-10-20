@@ -92,7 +92,6 @@ def _apply_env_model_config(
         host=host,
         model_id=model_id,
         provider=provider,
-        endpoint=endpoint,
         openai_api_base_url=openai_api_base_url(provider, endpoint),
     )
 
@@ -134,7 +133,6 @@ def register_model_config(provider: str, host: str, model_id: str) -> None:
         host=host,
         model_id=model_id,
         provider=provider,
-        endpoint=endpoint,
         openai_api_base_url=openai_api_base_url(provider, endpoint),
     )
 
@@ -143,7 +141,8 @@ def register_model_config(provider: str, host: str, model_id: str) -> None:
 
     # Remove existing entry for this provider/host/model combo if it exists
     cfg.available_models.models = [
-        m for m in cfg.available_models.models
+        m
+        for m in cfg.available_models.models
         if not (m.provider == provider and m.host == host and m.model_id == model_id)
     ]
 
