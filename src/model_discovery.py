@@ -9,7 +9,7 @@ import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
-from typing import Optional
+from typing import Any, Literal, Optional
 from urllib.parse import urlparse
 
 import requests
@@ -41,6 +41,13 @@ EXCLUDE_MODELS = [
     "learnlm",
     "imagen",
 ]
+
+
+# 32x32 transparent PNG as data URL for vision probing
+TINY_PNG_DATA_URL: str = (
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0"
+    "AAAAGklEQVR4nO3BAQEAAACCIP+vbkhAAQAAAO8GECAAARlDNO4AAAAASUVORK5CYII="
+)
 
 
 @dataclass(slots=True)
@@ -239,7 +246,10 @@ def check_models_endpoint(base_url: str) -> Optional[list[dict]]:
 
 
 def test_model_connection(
-    host: str, model_id: str, api_key: str = ""
+    host: str,
+    model_id: str,
+    api_key: str = "",
+    capability: Optional[Literal["vlm", "reasoning"]] = None,
 ) -> tuple[bool, str]:
     """Test connection to model endpoint and verify model exists.
 
@@ -247,6 +257,7 @@ def test_model_connection(
         host: API host (e.g., "api.openai.com", "localhost:11434")
         model_id: Model identifier to verify
         api_key: Optional API key for authentication
+        capability: Optional capability probe to run ("vlm" or "reasoning").
 
     Returns:
         Tuple of (success: bool, message: str)
@@ -292,6 +303,22 @@ def test_model_connection(
         model_ids = [m.get("id", m.get("model")) for m in models if isinstance(m, dict)]
 
         if model_id in model_ids:
+            # Optionally run capability probe
+            if capability:
+                cap = capability.lower().strip()
+                supported, detail = _run_capability_probe(url, headers, model_id, cap)
+                if supported:
+                    return (
+                        True,
+                        f"✅ Model '{model_id}' found on {host} (capability: {cap} supported)",
+                    )
+                else:
+                    detail_msg = f": {detail}" if detail else ""
+                    return False, (
+                        f"❌ Model '{model_id}' found but capability not supported: {cap}{detail_msg}"
+                    )
+
+            # No capability requested
             return True, f"✅ Model '{model_id}' found on {host}"
         else:
             available = ", ".join(model_ids[:5])
@@ -315,6 +342,71 @@ def test_model_connection(
             return False, f"❌ HTTP error {e.response.status_code}: {e.response.reason}"
     except Exception as e:
         return False, f"❌ Error: {str(e)}"
+
+
+def _build_vlm_probe_payload(model_id: str) -> dict[str, Any]:
+    """Build a minimal chat completion payload that includes an image_url.
+
+    Uses a static tiny transparent PNG data URL to avoid external dependencies.
+    """
+    return {
+        "model": model_id,
+        "max_tokens": 1,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "ping"},
+                    {"type": "image_url", "image_url": {"url": TINY_PNG_DATA_URL}},
+                ],
+            }
+        ],
+    }
+
+
+def _build_reasoning_probe_payload(model_id: str) -> dict[str, Any]:
+    """Build a minimal chat completion payload that includes reasoning parameters."""
+    return {
+        "model": model_id,
+        "max_tokens": 1,
+        "reasoning": {"effort": "medium"},
+        "messages": [
+            {"role": "user", "content": "ping"},
+        ],
+    }
+
+
+def _run_capability_probe(
+    base_url: str, headers: dict[str, str], model_id: str, capability: str
+) -> tuple[bool, Optional[str]]:
+    """Attempt a provider-agnostic capability probe.
+
+    Returns (supported, error_detail).
+    """
+    post_headers = {**headers, "Content-Type": "application/json"}
+    if capability == "vlm":
+        payload = _build_vlm_probe_payload(model_id)
+    elif capability == "reasoning":
+        payload = _build_reasoning_probe_payload(model_id)
+    else:
+        return True, None
+
+    try:
+        r = requests.post(
+            f"{base_url}/chat/completions",
+            json=payload,
+            headers=post_headers,
+            timeout=8,
+        )
+        if 200 <= r.status_code < 300:
+            return True, None
+        try:
+            err = r.json()
+            return False, str(err)
+        except Exception:
+            return False, r.text[:200]
+    except Exception as e:
+        return False, str(e)
 
 
 def discover_models(

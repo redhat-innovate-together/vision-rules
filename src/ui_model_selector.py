@@ -86,7 +86,7 @@ def render_model_selector(
 
         # Model ID input
         model = st.text_input(
-            "Model ID (e.g., gpt-oss, gemma3-27b)",
+            f"Model ID (e.g., {'gpt-oss' if model_type == 'reasoning' else 'gemma3-27b'})",
             value=selected_model.model_id or "",
             key=f"{model_type}.model_id.manual",
             help="Enter the exact model identifier",
@@ -119,7 +119,12 @@ def render_model_selector(
             with st.container(horizontal_alignment="center"):
                 if st.button("🔌 Test Connection", key=f"{model_type}.test_connection"):
                     with st.spinner("Testing connection..."):
-                        success, message = test_model_connection(host, model, api_key)
+                        success, message = test_model_connection(
+                            host,
+                            model,
+                            api_key,
+                            model_type,
+                        )
                         if success:
                             st.success(message)
                         else:
