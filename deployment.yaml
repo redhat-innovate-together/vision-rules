@@ -4,12 +4,12 @@
 # See configmap.yaml, secrets.yaml, and ca-bundle-configmap.yaml for details.
 #
 # Complete deployment steps:
-#  1. oc apply -f modules/vision-rules/configmap.yaml -n your-namespace
-#  2. oc apply -f modules/vision-rules/secrets.yaml -n your-namespace  (if using API keys)
-#  3. oc apply -f modules/vision-rules/ca-bundle-configmap.yaml -n your-namespace  (if using custom CA)
-#  4. oc apply -f modules/vision-rules/deployment.yaml -n your-namespace
-#  5. oc apply -f modules/vision-rules/service.yaml -n your-namespace
-#  6. oc apply -f modules/vision-rules/route.yaml -n your-namespace
+#  1. oc apply -f configmap.yaml -n your-namespace
+#  2. oc apply -f secrets.yaml -n your-namespace  (if using API keys)
+#  3. oc apply -f ca-bundle-configmap.yaml -n your-namespace  (if using custom CA)
+#  4. oc apply -f deployment.yaml -n your-namespace
+#  5. oc apply -f service.yaml -n your-namespace
+#  6. oc apply -f route.yaml -n your-namespace
 #
 # Modify the `image:` to point where your built image is pushed
 # e.g. image: quay.io/<your-username>/vision-rules:latest

@@ -2,7 +2,7 @@
 # This contains non-sensitive configuration for VLM and Reasoning models
 
 # Apply with:
-#  oc apply -f modules/vision-rules/configmap.yaml -n your-namespace
+#  oc apply -f configmap.yaml -n your-namespace
 
 apiVersion: v1
 kind: ConfigMap

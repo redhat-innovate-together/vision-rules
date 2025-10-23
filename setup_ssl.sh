@@ -1,12 +1,12 @@
 #!/bin/bash
-# SSL Certificate Setup Script for Vision RAG Project
+# SSL Certificate Setup Script for Vision Rules Project
 
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="$PROJECT_DIR/.env"
 
-echo "🔧 Setting up SSL certificates for Vision RAG project..."
+echo "🔧 Setting up SSL certificates for Vision Rules project..."
 
 # Check if ca-complete.pem exists
 if [ ! -f "$PROJECT_DIR/ca-complete.pem" ]; then
@@ -14,7 +14,7 @@ if [ ! -f "$PROJECT_DIR/ca-complete.pem" ]; then
     echo "📁 Please copy your certificate file to: $PROJECT_DIR/ca-complete.pem"
     echo
     echo " On macOS, you can use the following command to bundle up the certificates your system trusts:"
-    echo "   security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain > modules/vision-rules/ca-complete.pem"
+    echo "   security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain > ca-complete.pem"
     exit 1
 fi
 

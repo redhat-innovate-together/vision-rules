@@ -2,7 +2,7 @@
 # Exposes the application externally with HTTPS
 
 # Apply with:
-#  oc apply -f modules/vision-rules/route.yaml -n your-namespace
+#  oc apply -f route.yaml -n your-namespace
 
 apiVersion: route.openshift.io/v1
 kind: Route

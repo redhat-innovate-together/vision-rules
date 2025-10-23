@@ -1,4 +1,4 @@
-# podman build --platform=linux/amd64 -t vision-rules modules/vision-rules
+# podman build --platform=linux/amd64 -t vision-rules .
 # podman run --platform=linux/amd64 -p 8501:8501 --rm -it localhost/vision-rules:latest
 
 FROM registry.redhat.io/ubi9/python-312:latest

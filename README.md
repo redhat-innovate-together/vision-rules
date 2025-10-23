@@ -19,12 +19,25 @@ The application demonstrates advanced AI orchestration patterns, multi-model coo
 
 ### Key Components
 
-- **`app.py`**: Main Streamlit application with navigation and session management
-- **`graph.py`**: LangGraph workflow: bootstrap → prepare_input → recognize (loop) → analyze → validate
-- **`model_discovery.py`**: Automatic discovery of AI models across multiple providers
-- **`input_processor.py`**: Image segmentation and PDF rendering using PyMuPDF (fitz)
-- **`prompts.py`**: Language-specific prompts and templates
-- **`db.py`**: In-memory blob storage for image segments
+- `app.py`: Streamlit entrypoint. Loads environment, initializes config, session state, and page navigation.
+- `src/core_app.py`: App initialization and environment-driven model config; caching and helpers for model discovery.
+- `src/config.py`: Strongly-typed app configuration, session-backed; helpers to sync nested fields and validate configured models.
+- `src/model_discovery.py`: Detects OpenAI-compatible endpoints and lists models; includes capability probes and YAML output.
+- `src/input_processor.py`: File handling (PDF/images) to image segments; high-DPI PDF rendering and smart splitting.
+- `src/graph.py`: LangGraph workflow (bootstrap → prepare_input → recognize loop → analyze → validate → chat loop) and async invoker.
+- `src/core_processing.py`: Orchestrates document processing with callbacks and metrics.
+- `src/core_chat.py`: Handles chat turns via LangGraph interrupt/resume with streaming updates and metrics.
+- `src/core_session.py`: Session state keys, initialization, clearing, and per-session checkpointer.
+- `src/prompts.py`: Loads YAML prompt templates, merges user overrides, renders templates with parameters and JSON schema.
+- `src/page_chat.py`: Main UI page for upload, processing, results, and Q&A.
+- `src/page_configuration.py`: Settings UI: discovery, provider/host/model selection, parameters, exclusions, debug and scan toggles.
+- `src/page_prompts.py`: Prompts & language UI with validation and reset to defaults.
+- `src/ui_model_selector.py`: Reusable model selection widget with manual and discovered modes, connection tests.
+- `src/ui_components.py`: Shared UI parts: uploader, messages, metrics, new-thread button, error display.
+- `src/ui_results.py`: Results tabs for validation, receipt content, segments, and debug; zip download helper.
+- `src/st_cb.py`: Streamlit and metrics callback handlers for progress, token usage, and tool details.
+- `src/db.py`: In-memory blob store for uploaded files and generated segments (mem:// URIs).
+- `src/__init__.py`: Package metadata and global defaults.
 
 ### Processing Pipeline
 
@@ -53,19 +66,13 @@ The application uses LangGraph to create a structured workflow:
 
 ### Installation
 
-1. **Clone the repository and navigate to vision-rules:**
+**Create virtual environment and install dependencies:**
 
-   ```bash
-   cd modules/vision-rules
-   ```
-
-2. **Create virtual environment and install dependencies:**
-
-   ```bash
-   uv venv --python 3.12 --seed
-   source .venv/bin/activate
-   uv pip install -r requirements.txt
-   ```
+```bash
+uv venv --python 3.12 --seed
+source .venv/bin/activate
+uv pip install -r requirements.txt
+```
 
 ### Configuration
 
@@ -148,25 +155,19 @@ The application automatically discovers available AI models from:
 
 ### Building the Container Image
 
-1. Navigate to the vision-rules directory:
-
-   ```bash
-   cd modules/vision-rules
-   ```
-
-2. Build the container image using Podman:
+1. Build the container image using Podman:
 
    ```bash
    podman build --platform=linux/amd64 -t vision-rules:latest .
    ```
 
-3. Tag the image for your container registry:
+2. Tag the image for your container registry:
 
    ```bash
    podman tag vision-rules:latest quay.io/<your-username>/vision-rules:latest
    ```
 
-4. Push the image to the container registry:
+3. Push the image to the container registry:
 
    ```bash
    podman push quay.io/<your-username>/vision-rules:latest
@@ -280,12 +281,6 @@ The deployment mounts this at `/etc/ssl/certs/ca-bundle.crt` with `REQUESTS_CA_B
    ```
 
 4. Access Vision-Rules in your browser using the route URL.
-
-**Quick deployment**: Apply all YAML files at once:
-
-```bash
-oc apply -f modules/vision-rules/ -n vision-rules
-```
 
 ### Updating Configuration
 
